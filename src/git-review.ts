@@ -13,8 +13,12 @@ const sourceFile = /\.(?:java|xml|properties|gradle|kts|json|vue|[cm]?[jt]sx?|cs
 const ignored = /(?:^|\/)(?:node_modules|target|build|dist|package-output|\.git)\//;
 const snapshots = new Map<string, Promise<string>>();
 
+// Repositories can be untrusted: never let their config start helper programs (fsmonitor), never prompt, never take index locks.
+const GIT_SAFE = ['-c', 'core.fsmonitor=false'];
+const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
+
 async function git(repository: string, args: string[], maxBuffer = 4 * 1024 * 1024): Promise<string> {
-  return (await run('git', ['-C', repository, ...args], { encoding: 'utf8', maxBuffer, timeout: 30_000 })).stdout;
+  return (await run('git', ['-C', repository, ...GIT_SAFE, ...args], { encoding: 'utf8', maxBuffer, timeout: 30_000, env: GIT_ENV })).stdout;
 }
 
 export async function gitRepositories(workspaceRoot: string): Promise<string[]> {
@@ -61,8 +65,8 @@ export async function reviewCommit(repository: string, ref: string): Promise<Rev
   const metadata = (await git(repository, ['show', '-s', '--format=%P%n%s%n%aI', revision])).trimEnd().split('\n');
   const parent = metadata[0].split(' ')[0] || undefined;
   const output = parent
-    ? await git(repository, ['diff', '--name-status', '-z', '--find-renames', parent, revision, '--'])
-    : await git(repository, ['diff-tree', '--root', '--no-commit-id', '-r', '--name-status', '-z', revision, '--']);
+    ? await git(repository, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--find-renames', parent, revision, '--'])
+    : await git(repository, ['diff-tree', '--no-ext-diff', '--no-textconv', '--root', '--no-commit-id', '-r', '--name-status', '-z', revision, '--']);
   return { revision, parent, subject: metadata[1], date: metadata[2], files: changedPaths(output) };
 }
 
@@ -70,7 +74,7 @@ export async function revisionDocument(repository: string, commit: ReviewCommit,
   const revision = side === 'before' ? commit.parent : commit.revision;
   const filename = side === 'before' ? file.beforePath : file.afterPath;
   if (!revision || !filename) return;
-  const contents = await run('git', ['-C', repository, 'show', `${revision}:${filename}`], { encoding: 'buffer', maxBuffer: 450_000, timeout: 15_000 });
+  const contents = await run('git', ['-C', repository, ...GIT_SAFE, 'show', '--no-textconv', `${revision}:${filename}`], { encoding: 'buffer', maxBuffer: 450_000, timeout: 15_000, env: GIT_ENV });
   const buffer = contents.stdout as unknown as Buffer;
   if (buffer.includes(0)) throw new Error('当前文件是二进制文件，不能作为源码显示');
   // CodeMirror stores LF internally; LSP offsets must use that same document representation.
@@ -80,7 +84,7 @@ export async function revisionDocument(repository: string, commit: ReviewCommit,
 type TreeFile = { path: string; object: string; size: number };
 function readObjects(repository: string, objects: string[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const child = execFile('git', ['-C', repository, 'cat-file', '--batch'], { encoding: 'buffer', maxBuffer: 70 * 1024 * 1024, timeout: 60_000 }, (error, stdout) => error ? reject(error) : resolve(stdout));
+    const child = execFile('git', ['-C', repository, ...GIT_SAFE, 'cat-file', '--batch'], { encoding: 'buffer', maxBuffer: 70 * 1024 * 1024, timeout: 60_000, env: GIT_ENV }, (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin?.on('error', reject);
     child.stdin?.end(objects.join('\n') + '\n');
   });

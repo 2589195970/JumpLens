@@ -5,3 +5,9 @@
 *.log
 .env
 .env.*
+
+# Notas locales (no se suben)
+/PROMPT-INICIO.md
+
+# Se compila localmente (npm run build); no se versiona
+/dist/

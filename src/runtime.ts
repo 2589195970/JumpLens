@@ -49,7 +49,8 @@ async function extract(url: string, checksum: string, destination: string, progr
   try {
     await download(url, archive, checksum, progress);
     progress('校验通过，正在解压运行组件…');
-    await run('tar', ['-xzf', archive, '-C', staging], { timeout: 120_000 });
+    // No -z: tar detects .tar.gz and .zip (Temurin ships a zip on Windows) by content.
+    await run('tar', ['-xf', archive, '-C', staging], { timeout: 120_000 });
     try { await rename(staging, destination); }
     catch (error) { if (!await exists(destination)) throw error; }
   } finally {
@@ -58,14 +59,17 @@ async function extract(url: string, checksum: string, destination: string, progr
   }
 }
 
+const JAVA = process.platform === 'win32' ? 'java.exe' : 'java';
+const JAVA_SUFFIXES = [`bin/${JAVA}`, `Contents/Home/bin/${JAVA}`];
+
 async function findJava(directory: string): Promise<string | null> {
-  for (const suffix of ['bin/java', 'Contents/Home/bin/java']) {
+  for (const suffix of JAVA_SUFFIXES) {
     const file = path.join(directory, suffix);
     if (await exists(file)) return file;
   }
   for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
     if (!entry.isDirectory()) continue;
-    for (const suffix of ['bin/java', 'Contents/Home/bin/java']) {
+    for (const suffix of JAVA_SUFFIXES) {
       const file = path.join(directory, entry.name, suffix);
       if (await exists(file)) return file;
     }
@@ -91,7 +95,7 @@ async function ensureJava(settings: Settings, progress: Progress): Promise<strin
     const java = await findJava(cached);
     if (java && await validJava(java)) return java;
   }
-  const candidates = [process.env.JAVA_HOME && path.join(process.env.JAVA_HOME, 'bin/java'), 'java'];
+  const candidates = [process.env.JAVA_HOME && path.join(process.env.JAVA_HOME, `bin/${JAVA}`), 'java'];
   if (process.platform === 'darwin') {
     try {
       const { stdout } = await run('/usr/libexec/java_home', ['-v', '25'], { timeout: 8000 });
@@ -99,7 +103,7 @@ async function ensureJava(settings: Settings, progress: Progress): Promise<strin
     } catch { /* A managed runtime is available below. */ }
   }
   for (const java of candidates) if (java && await validJava(java)) return java;
-  const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : null;
+  const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : process.platform === 'win32' ? 'windows' : null;
   const architecture = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x64' : null;
   if (!os || !architecture) throw new Error('请在插件设置中指定 Java 25 的安装目录');
   progress('首次使用：准备 Java 语言服务运行环境…');
@@ -136,7 +140,7 @@ export async function ensureRuntime(settings: Settings = {}, progress: Progress 
     const release = await readFile(path.join(projectJavaHome, 'release'), 'utf8').catch(() => '');
     let major = release.match(/JAVA_VERSION="(1\.8|\d+)/)?.[1];
     if (!major) {
-      const version = await run(path.join(projectJavaHome, 'bin/java'), ['-version'], { timeout: 10_000 });
+      const version = await run(path.join(projectJavaHome, `bin/${JAVA}`), ['-version'], { timeout: 10_000 });
       major = `${version.stderr}${version.stdout}`.match(/version "(1\.8|\d+)/)?.[1];
     }
     if (!major) throw new Error('无法识别项目 JDK 版本，请检查插件设置中的项目 JDK 目录');

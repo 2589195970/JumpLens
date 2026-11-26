@@ -1,14 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { searchTargets, sourcePreview, targetKey, uniqueTargets } from './candidates';
 import { describeTarget } from './target-source';
 import type { Target } from './types';
 
 const range = { start: { line: 2, character: 9 }, end: { line: 2, character: 13 } };
-const candidate = (module: string, pkg: string): Target => ({ uri: `file:///project/${module}/src/main/java/${pkg.replaceAll('.', '/')}/UserService.java`, label: `${module}/src/main/java/${pkg.replaceAll('.', '/')}/UserService.java`, range });
+// Absolute on every platform: file URLs need a drive letter on Windows.
+const root = path.resolve('/project');
+const fileUri = (...parts: string[]) => pathToFileURL(path.join(root, ...parts)).href;
+const candidate = (module: string, pkg: string): Target => ({ uri: fileUri(module, 'src', 'main', 'java', ...pkg.split('.'), 'UserService.java'), label: `${module}/src/main/java/${pkg.replaceAll('.', '/')}/UserService.java`, range });
 
 test('Vue target metadata remains a valid Orca JSON response without Java package fields', () => {
-  const target = describeTarget({ uri: 'file:///project/web/Card.vue', label: 'Card.vue', range }, '<script>\nexport default {\nmethods: { load() {} }\n}\n</script>', '/project');
+  const target = describeTarget({ uri: fileUri('web', 'Card.vue'), label: 'Card.vue', range }, '<script>\nexport default {\nmethods: { load() {} }\n}\n</script>', root);
   assert.deepEqual(target, JSON.parse(JSON.stringify(target)), 'optional fields must be omitted instead of undefined');
   assert(!Object.hasOwn(target, 'packageName'));
 });
@@ -27,7 +32,7 @@ test('same-name files in distinct packages and modules remain distinct and can b
 
 test('candidate metadata gives package, module, method signature and precise source range', () => {
   const item = candidate('admin', 'com.admin');
-  const result = describeTarget(item, 'package com.admin;\nclass UserService {\n  String load(int id) { return "ok"; }\n}', '/project');
+  const result = describeTarget(item, 'package com.admin;\nclass UserService {\n  String load(int id) { return "ok"; }\n}', root);
   assert.equal(result.module, 'admin');
   assert.equal(result.packageName, 'com.admin');
   assert.equal(result.symbol, 'load');

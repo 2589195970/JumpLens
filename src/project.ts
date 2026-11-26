@@ -14,7 +14,22 @@ function bundled(...parts: string[]): string | undefined {
   return existsSync(file) ? file : undefined;
 }
 export const CLI = bundled('bin', 'orca') ?? 'orca';
-const RG = bundled('ripgrep', `${process.platform}-${process.arch}`, 'rg') ?? 'rg';
+
+/** Orca ships ripgrep beside its CLI (`<resources>/bin/orca`, `<resources>/ripgrep/<platform>-<arch>/rg`). Outside the macOS bundle, find it from the CLI on PATH. */
+function ripgrep(): string {
+  const executable = process.platform === 'win32' ? 'rg.exe' : 'rg';
+  const folder = `${process.platform}-${process.arch}`;
+  const inBundle = bundled('ripgrep', folder, executable);
+  if (inBundle) return inBundle;
+  const cli = process.platform === 'win32' ? ['orca.exe', 'orca.cmd'] : ['orca'];
+  for (const directory of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    if (!cli.some((name) => existsSync(path.join(directory, name)))) continue;
+    const file = path.join(directory, '..', 'ripgrep', folder, executable);
+    if (existsSync(file)) return file;
+  }
+  return 'rg';
+}
+const RG = ripgrep();
 
 export async function activeWorkspace(): Promise<Workspace> {
   const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024 });

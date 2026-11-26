@@ -1,5 +1,5 @@
 {
-  "name": "orca-jumplens",
+  "name": "orcaj",
   "version": "0.4.0",
   "private": true,
   "type": "module",
@@ -43,13 +43,13 @@
   },
   "description": "Semantic code navigation and theme-aware highlighting for Java, Vue and JavaScript/TypeScript in Orca.",
   "license": "MIT",
-  "author": "2589195970",
+  "author": "juansarnaude",
   "repository": {
     "type": "git",
-    "url": "https://github.com/2589195970/JumpLens.git"
+    "url": "https://github.com/juansarnaude/OrcaJ.git"
   },
-  "homepage": "https://github.com/2589195970/JumpLens",
+  "homepage": "https://github.com/juansarnaude/OrcaJ",
   "bugs": {
-    "url": "https://github.com/2589195970/JumpLens/issues"
+    "url": "https://github.com/juansarnaude/OrcaJ/issues"
   }
 }

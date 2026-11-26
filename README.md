@@ -1,4 +1,12 @@
-# JumpLens · 代码导航
+# OrcaJ
+
+> **OrcaJ es un fork auditado de [JumpLens](https://github.com/2589195970/JumpLens)** de 2589195970 (licencia MIT, que se conserva en `LICENSE`). Todo el crédito del plugin original es de su autor. Este fork se compila siempre desde el código fuente (`dist/` no se versiona) y se mantiene con cambios propios: ver `AUDITORIA.md` para la revisión de seguridad.
+>
+> El resto de este README es el del proyecto original (en chino) y está pendiente de traducir; las instrucciones de instalación apuntan al repositorio original, no a este fork. El identificador del plugin es `orcaj`.
+
+---
+
+# JumpLens · 代码导航 (README original)
 
 **从调用到定义，让代码关系一跳可达。**
 

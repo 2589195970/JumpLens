@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
-  "id": "jumplens",
-  "name": "JumpLens · 代码导航",
+  "id": "orcaj",
+  "name": "OrcaJ",
   "version": "0.4.0",
   "description": "Java、Vue 与 JS/TS 代码导航、Java 语义着色和同版本 Git 提交阅读，提供 One Dark 与 IDEA 配色。",
   "engines": {
@@ -25,7 +25,7 @@
     "customEditors": [
       {
         "id": "code-navigation",
-        "title": "JumpLens",
+        "title": "OrcaJ",
         "extensions": [
           ".java",
           ".vue",
@@ -44,7 +44,7 @@
       },
       {
         "id": "commit-review",
-        "title": "JumpLens 提交阅读",
+        "title": "OrcaJ 提交阅读",
         "extensions": [
           ".jumplens-review"
         ],
@@ -78,7 +78,7 @@
       {
         "key": "syntaxPalette",
         "title": "代码配色",
-        "description": "源码、候选预览与提交阅读使用的符号配色；原生 Git 差异在外观设置中选择同名 JumpLens 编辑器主题。",
+        "description": "源码、候选预览与提交阅读使用的符号配色；原生 Git 差异在外观设置中选择同名 OrcaJ 编辑器主题。",
         "type": "string",
         "default": "onedark",
         "enum": [
@@ -94,7 +94,7 @@
     "newFiles": [
       {
         "id": "commit-review",
-        "title": "JumpLens 提交阅读",
+        "title": "OrcaJ 提交阅读",
         "extension": ".jumplens-review",
         "template": "dist/review-template.json"
       }
@@ -102,7 +102,7 @@
     "syntaxes": [
       {
         "id": "java",
-        "title": "JumpLens Java",
+        "title": "OrcaJ Java",
         "scopeName": "source.java",
         "path": "syntaxes/java.tmLanguage.json",
         "configuration": "syntaxes/java-configuration.json",
@@ -114,21 +114,21 @@
     "themes": [
       {
         "id": "onedark",
-        "title": "JumpLens One Dark",
+        "title": "OrcaJ One Dark",
         "path": "themes/onedark.json"
       },
       {
         "id": "idea",
-        "title": "JumpLens IDEA Dark",
+        "title": "OrcaJ IDEA Dark",
         "path": "themes/idea.json"
       }
     ]
   },
   "author": {
-    "name": "2589195970",
-    "url": "https://github.com/2589195970"
+    "name": "juansarnaude",
+    "url": "https://github.com/juansarnaude"
   },
-  "repository": "https://github.com/2589195970/JumpLens",
-  "homepage": "https://github.com/2589195970/JumpLens",
+  "repository": "https://github.com/juansarnaude/OrcaJ",
+  "homepage": "https://github.com/juansarnaude/OrcaJ",
   "license": "MIT"
 }

@@ -130,7 +130,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     sourceChoices.set(caller.panel.id, { workspace, candidates });
     const chosen = typeof data.path === 'string' ? data.path : candidates.length === 1 ? candidates[0] : undefined;
     if (!chosen) {
-      if (!candidates.length) throw new Error(data.readOnly === true ? '此只读源码与工作区版本不同，请从 JumpLens 提交阅读打开历史版本' : '当前工作区未找到对应源码文件，请保存文件后重新连接');
+      if (!candidates.length) throw new Error(data.readOnly === true ? '此只读源码与工作区版本不同，请从 OrcaJ 提交阅读打开历史版本' : '当前工作区未找到对应源码文件，请保存文件后重新连接');
       return { candidates: candidates.map((file) => ({ path: file, label: path.relative(workspace.root, file) })) };
     }
     if (!candidates.includes(chosen)) throw new Error('文件匹配已变化，请重新选择');

@@ -13,23 +13,26 @@ function bundled(...parts: string[]): string | undefined {
   const file = path.join(process.execPath.slice(0, at + marker.length), 'Resources', ...parts);
   return existsSync(file) ? file : undefined;
 }
-export const CLI = bundled('bin', 'orca') ?? 'orca';
-
-/** Orca ships ripgrep beside its CLI (`<resources>/bin/orca`, `<resources>/ripgrep/<platform>-<arch>/rg`). Outside the macOS bundle, find it from the CLI on PATH. */
-function ripgrep(): string {
-  const executable = process.platform === 'win32' ? 'rg.exe' : 'rg';
-  const folder = `${process.platform}-${process.arch}`;
-  const inBundle = bundled('ripgrep', folder, executable);
-  if (inBundle) return inBundle;
-  const cli = process.platform === 'win32' ? ['orca.exe', 'orca.cmd'] : ['orca'];
+/**
+ * Orca's own `resources` folder: the CLI lives in `bin/` and ripgrep in `ripgrep/<platform>-<arch>/`.
+ * The worker runs inside Orca's executable (cwd = its install folder), so a bare `orca` would resolve to the
+ * app itself on Windows. Use absolute paths: first beside the running executable, then from the CLI on PATH.
+ */
+function orcaResources(): string | undefined {
+  const cli = process.platform === 'win32' ? 'orca.exe' : 'orca';
+  const beside = path.join(path.dirname(process.execPath), 'resources');
+  if (existsSync(path.join(beside, 'bin', cli))) return beside;
   for (const directory of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
-    if (!cli.some((name) => existsSync(path.join(directory, name)))) continue;
-    const file = path.join(directory, '..', 'ripgrep', folder, executable);
-    if (existsSync(file)) return file;
+    if (path.basename(directory).toLowerCase() === 'bin' && existsSync(path.join(directory, cli))) return path.resolve(directory, '..');
   }
-  return 'rg';
 }
-const RG = ripgrep();
+const RESOURCES = orcaResources();
+const EXE = process.platform === 'win32' ? '.exe' : '';
+export const CLI = bundled('bin', 'orca') ?? (RESOURCES ? path.join(RESOURCES, 'bin', `orca${EXE}`) : 'orca');
+const RG = bundled('ripgrep', `${process.platform}-${process.arch}`, 'rg') ?? ((): string => {
+  const file = RESOURCES && path.join(RESOURCES, 'ripgrep', `${process.platform}-${process.arch}`, `rg${EXE}`);
+  return file && existsSync(file) ? file : 'rg';
+})();
 
 export async function activeWorkspace(): Promise<Workspace> {
   const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024 });

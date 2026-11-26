@@ -182,6 +182,21 @@ Orden de prioridad:
 
 Comparación recomendada en la Fase 2: `git status`/`git diff --stat` sobre `dist/`, `themes/` y `editor/vue-parser.ts` tras `npm ci --ignore-scripts && npm run build`.
 
+## 9 bis. Estado de los hallazgos en la rama `own`
+
+| Hallazgo | Estado |
+|---|---|
+| H-01, H-02 (código del proyecto abierto) | **Pendiente.** Requiere compuerta de confianza; usar solo con repos propios. |
+| H-03 hash de JDT LS | **Corregido**: SHA-256 fijado en `src/runtime.ts` (verificado contra el archivo real de Eclipse). |
+| H-04 Adoptium | **Corregido**: build `jdk-25.0.5.1+2` fijado por plataforma con hash; ya no se consulta `api.adoptium.net`. Hash de Windows contrastado con el publicado por GitHub y con el archivo real. |
+| H-05 permisos | **Corregido**: el manifiesto solo declara `settings:own` (`orca plugin inspect` válido; `newFiles` se mantiene). |
+| H-06 entorno de JDT LS | **Corregido**: lista de variables permitidas (`childEnv`); el resto se pasa solo si se nombra en el setting `extraEnv`. También aplica al servidor Vue. |
+| H-07 lectura de archivos del LS | Pendiente. |
+| H-08 dependencia `git+ssh` | Verificado: `npm ci --ignore-scripts` la resuelve sin SSH. Sin cambios. |
+| H-09 settings sin validar | **Corregido**: `validateSettings` exige rutas absolutas a carpetas existentes antes de ejecutar nada. |
+| H-11 `git` | **Corregido**: `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv`, sin bloqueos ni prompts. |
+| W-1, W-2, W-3 (Windows) | **Corregidos.** W-5 sigue por verificar al instalar. |
+
 ## 10. Lo que no se pudo verificar sin ejecutar
 
 - Si `process.execPath` en el worker de Orca es Node (W-5).

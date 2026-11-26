@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire as createRuntimeRequire } from 'node:module';
 import { CancellationTokenSource, createMessageConnection, StreamMessageReader, StreamMessageWriter, type MessageConnection } from 'vscode-jsonrpc/node.js';
 import { lspLanguage } from './languages';
+import { childEnv } from './runtime';
 import type { NavigationServer } from './navigation-server';
 import { normalizeLocations, type NavigationKind, type Position, type Progress, type Target } from './types';
 import { uniqueTargets } from './candidates';
@@ -30,7 +31,7 @@ export class WebLanguageServer implements NavigationServer {
     const modules = path.join(dist, 'web-runtime/node_modules');
     this.runtimeModules = modules;
     this.progress('正在启动 Vue / TypeScript 分析服务…');
-    const child = spawn(process.execPath, [path.join(modules, '@vue/language-server/bin/vue-language-server.js'), '--stdio'], { cwd: this.root, stdio: 'pipe' });
+    const child = spawn(process.execPath, [path.join(modules, '@vue/language-server/bin/vue-language-server.js'), '--stdio'], { cwd: this.root, env: childEnv(), stdio: 'pipe' });
     this.child = child;
     child.stderr.on('data', (chunk) => { this.stderr = (this.stderr + String(chunk)).slice(-4000); });
     const connection = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));

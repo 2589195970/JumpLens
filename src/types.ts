@@ -7,7 +7,7 @@ export type Viewport = { top: number; left: number };
 export type LocationSnapshot = Target & { viewport?: Viewport };
 export type Workspace = { root: string; selector: string };
 export type Progress = (message: string) => void;
-export type Settings = { javaHome?: string; projectJavaHome?: string; languageServerHome?: string };
+export type Settings = { javaHome?: string; projectJavaHome?: string; languageServerHome?: string; extraEnv?: string };
 export type DocumentContext = { uri: string; path: string; root: string; workspace: Workspace };
 
 export function errorMessage(error: unknown): string {

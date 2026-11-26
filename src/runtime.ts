@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { access, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -14,7 +14,56 @@ export const CACHE = path.join(homedir(), '.cache', 'orca-java-navigation');
 export const JDT_VERSION = '1.63.0';
 const JDT_ARCHIVE = 'jdt-language-server-1.63.0-202610191322.tar.gz';
 const JDT_URL = `https://download.eclipse.org/jdtls/milestones/${JDT_VERSION}/${JDT_ARCHIVE}`;
-export type Runtime = { java: string; server: string; projectJavaHome?: string; projectJavaName?: string; lombok?: string };
+// Every downloaded runtime has its SHA-256 pinned here, so the check never depends on the server that serves the file.
+export const JDT_SHA256 = 'b1f2abe0b3cccb462cf64fb4a5587c7d09df60cf8be7748b152cbd89d018bdc4';
+export const LOMBOK_SHA256 = '3488a4e9994c26596baaceebee58cad36a50e3bdaec5be72b5834d3c3b560306';
+export const TEMURIN_RELEASE = 'jdk-25.0.5.1+2';
+const TEMURIN_BASE = 'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/';
+export const TEMURIN: Record<string, { file: string; sha256: string }> = {
+  'windows-x64': { file: 'OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip', sha256: '849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b' },
+  'linux-x64': { file: 'OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz', sha256: '760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0' },
+  'linux-aarch64': { file: 'OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz', sha256: 'c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984' },
+  'mac-x64': { file: 'OpenJDK25U-jdk_x64_mac_hotspot_25.0.5.1_2.tar.gz', sha256: 'b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36' },
+  'mac-aarch64': { file: 'OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz', sha256: '248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b' }
+};
+export type Runtime = { java: string; server: string; projectJavaHome?: string; projectJavaName?: string; lombok?: string; extraEnv: string[] };
+
+/** Environment variables a child process may inherit. Anything else (tokens, API keys…) is dropped unless the user lists it in the `extraEnv` setting. */
+const ENV_ALLOWED = new Set([
+  'PATH', 'PATHEXT', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'USER', 'USERNAME', 'LOGNAME', 'SHELL', 'LANG', 'LANGUAGE', 'TZ',
+  'TMP', 'TEMP', 'TMPDIR', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'OS', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA',
+  'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'COMMONPROGRAMFILES', 'COMMONPROGRAMFILES(X86)', 'COMPUTERNAME',
+  'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'JAVA_HOME', 'JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS',
+  'M2_HOME', 'MAVEN_OPTS', 'MAVEN_CONFIG', 'MAVEN_ARGS', 'GRADLE_USER_HOME', 'GRADLE_OPTS',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR'
+]);
+const ENV_PREFIXES = ['LC_', 'XDG_'];
+export function parseExtraEnv(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  return [...new Set(value.split(/[\s,;]+/).filter((name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)))].slice(0, 50);
+}
+export function childEnv(extra: string[] = [], source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const wanted = new Set(extra.map((name) => name.toUpperCase()));
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(source)) {
+    const key = name.toUpperCase();
+    if (value !== undefined && (ENV_ALLOWED.has(key) || wanted.has(key) || ENV_PREFIXES.some((prefix) => key.startsWith(prefix)))) env[name] = value;
+  }
+  return env;
+}
+
+/** Settings are editable from the editor frame, so they are checked before any of them is used to start a process. */
+export async function validateSettings(settings: Settings): Promise<Settings> {
+  const checked: Settings = {};
+  for (const key of ['javaHome', 'projectJavaHome', 'languageServerHome'] as const) {
+    const value = (settings as Record<string, unknown>)[key];
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value !== 'string' || value.includes('\0') || !path.isAbsolute(value)) throw new Error(`El setting ${key} debe ser una ruta absoluta a una carpeta`);
+    if (!await stat(value).then((info) => info.isDirectory(), () => false)) throw new Error(`El setting ${key} no apunta a una carpeta existente: ${value}`);
+    checked[key] = path.normalize(value);
+  }
+  return { ...checked, extraEnv: parseExtraEnv((settings as Record<string, unknown>).extraEnv).join(',') };
+}
 
 async function exists(file: string): Promise<boolean> {
   return access(file).then(() => true, () => false);
@@ -106,29 +155,23 @@ async function ensureJava(settings: Settings, progress: Progress): Promise<strin
   const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : process.platform === 'win32' ? 'windows' : null;
   const architecture = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x64' : null;
   if (!os || !architecture) throw new Error('请在插件设置中指定 Java 25 的安装目录');
-  progress('首次使用：准备 Java 语言服务运行环境…');
-  const response = await fetch(`https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=${architecture}&image_type=jdk&os=${os}&vendor=eclipse`, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`无法读取 Java 运行环境信息（HTTP ${response.status}）`);
-  const assets = await response.json() as { binary: { package: { link: string; checksum: string } } }[];
-  const pkg = assets[0]?.binary.package;
-  if (!pkg || !pkg.link.startsWith('https://github.com/adoptium/') || !/^[a-f\d]{64}$/i.test(pkg.checksum)) throw new Error('Java 运行环境下载信息无效');
-  await extract(pkg.link, pkg.checksum, cached, progress);
+  const build = TEMURIN[`${os}-${architecture}`];
+  if (!build) throw new Error('请在插件设置中指定 Java 25 的安装目录');
+  progress(`首次使用：准备 Java 语言服务运行环境（Temurin ${TEMURIN_RELEASE}）…`);
+  await extract(`${TEMURIN_BASE}${build.file}`, build.sha256, cached, progress);
   const java = await findJava(cached);
   if (!java || !await validJava(java)) throw new Error('Java 运行环境安装失败');
   return java;
 }
 
-export async function ensureRuntime(settings: Settings = {}, progress: Progress = () => {}): Promise<Runtime> {
+export async function ensureRuntime(rawSettings: Settings = {}, progress: Progress = () => {}): Promise<Runtime> {
+  const settings = await validateSettings(rawSettings);
   const java = await ensureJava(settings, progress);
   const server = settings.languageServerHome || path.join(CACHE, `jdtls-${JDT_VERSION}`);
   if (!await exists(path.join(server, 'plugins'))) {
     if (settings.languageServerHome) throw new Error('JDT LS 目录中缺少 plugins，请检查插件设置');
     progress('首次使用：准备 Java 语言服务器…');
-    const response = await fetch(`${JDT_URL}.sha256`, { signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) throw new Error('无法读取 JDT LS 校验信息');
-    const checksum = (await response.text()).match(/\b[a-f\d]{64}\b/i)?.[0];
-    if (!checksum) throw new Error('JDT LS 校验信息无效');
-    await extract(JDT_URL, checksum, server, progress);
+    await extract(JDT_URL, JDT_SHA256, server, progress);
   }
   let projectJavaHome = settings.projectJavaHome;
   if (!projectJavaHome && process.platform === 'darwin') {
@@ -151,10 +194,10 @@ export async function ensureRuntime(settings: Settings = {}, progress: Progress 
     progress('正在准备 Lombok 分析支持…');
     const temporary = `${lombok}.${randomUUID()}.part`;
     try {
-      await download('https://repo.maven.apache.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar', temporary, '3488a4e9994c26596baaceebee58cad36a50e3bdaec5be72b5834d3c3b560306', progress);
+      await download('https://repo.maven.apache.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar', temporary, LOMBOK_SHA256, progress);
       await rename(temporary, lombok);
     } finally { await rm(temporary, { force: true }); }
   }
   progress('Java 运行环境已就绪');
-  return { java, server, projectJavaHome, projectJavaName, lombok };
+  return { java, server, projectJavaHome, projectJavaName, lombok, extraEnv: parseExtraEnv(settings.extraEnv) };
 }

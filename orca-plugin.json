@@ -13,12 +13,6 @@
   "capabilities": [
     {
       "kind": "settings:own"
-    },
-    {
-      "kind": "workspace:read"
-    },
-    {
-      "kind": "workspace:write"
     }
   ],
   "contributes": {
@@ -72,6 +66,13 @@
         "key": "languageServerHome",
         "title": "JDT LS 目录",
         "description": "留空时自动准备 Eclipse JDT LS 1.63.0。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "extraEnv",
+        "title": "Variables de entorno extra para el servidor Java",
+        "description": "Nombres separados por coma que se pasan al servidor Java además del conjunto mínimo (por ejemplo, las que usa tu settings.xml de Maven para repositorios privados). Las demás variables, como tokens, no se pasan.",
         "type": "string",
         "default": ""
       },

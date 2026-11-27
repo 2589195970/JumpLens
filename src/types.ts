@@ -11,7 +11,13 @@ export type Settings = { javaHome?: string; projectJavaHome?: string; languageSe
 export type DocumentContext = { uri: string; path: string; root: string; workspace: Workspace };
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  // Failed child processes (execFile) carry why they ended; "Command failed: …" alone hides a timeout or a crash.
+  const process = error as Error & { code?: unknown; signal?: unknown; killed?: boolean; stdout?: unknown };
+  // With --json the Orca CLI reports its failure on stdout, not stderr.
+  const output = typeof process.stdout === 'string' ? process.stdout.trim().slice(0, 400) : '';
+  const why = [process.killed ? 'terminado por timeout' : '', process.signal ? `señal ${String(process.signal)}` : '', process.code !== undefined ? `código ${String(process.code)}` : '', output ? `salida: ${output}` : ''].filter(Boolean);
+  return why.length ? `${error.message} (${why.join(', ')})` : error.message;
 }
 
 export function normalizeLocations(value: unknown): Target[] {

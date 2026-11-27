@@ -4,7 +4,7 @@ import { cp, mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CancellationTokenSource, createMessageConnection, StreamMessageReader, StreamMessageWriter, type MessageConnection } from 'vscode-jsonrpc/node.js';
-import { CACHE, childEnv, type Runtime } from './runtime';
+import { CACHE, childEnv, withProfile, type Runtime } from './runtime';
 import { normalizeLocations, type NavigationKind, type Position, type Progress, type Target } from './types';
 import { decodeSemanticTokens, tokenTypes, tokenModifiers, type TokenLegend, type SemanticSpan } from './semantic';
 
@@ -49,7 +49,7 @@ export class LanguageServer {
     else if (lombok) args.push(`-javaagent:${path.join(this.runtime.server, 'plugins', lombok)}`);
     args.push('-jar', path.join(this.runtime.server, 'plugins', launcher), '-configuration', config, '-data', path.join(workspace, 'data'));
     this.progress('正在启动 Java 分析服务…');
-    const child = spawn(this.runtime.java, args, { cwd: this.root, env: childEnv(this.runtime.extraEnv), stdio: 'pipe' });
+    const child = spawn(this.runtime.java, args, { cwd: this.root, env: withProfile(childEnv(this.runtime.extraEnv)), stdio: 'pipe' });
     this.child = child;
     child.stderr.on('data', (chunk) => { this.stderr = (this.stderr + String(chunk)).slice(-6000); });
     const connection = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));

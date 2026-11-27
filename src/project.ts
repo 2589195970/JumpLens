@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { run } from './runtime';
+import { run, withProfile } from './runtime';
 import type { DocumentContext, Workspace } from './types';
 import { languageForPath, sourceExtensions } from './languages';
 
@@ -26,6 +26,8 @@ function orcaResources(): string | undefined {
     if (path.basename(directory).toLowerCase() === 'bin' && existsSync(path.join(directory, cli))) return path.resolve(directory, '..');
   }
 }
+/** Environment for the Orca CLI: the worker's own, completed with the profile folders the CLI requires. */
+export const CLI_ENV = withProfile(process.env);
 const RESOURCES = orcaResources();
 const EXE = process.platform === 'win32' ? '.exe' : '';
 export const CLI = bundled('bin', 'orca') ?? (RESOURCES ? path.join(RESOURCES, 'bin', `orca${EXE}`) : 'orca');
@@ -35,7 +37,7 @@ const RG = bundled('ripgrep', `${process.platform}-${process.arch}`, 'rg') ?? ((
 })();
 
 export async function activeWorkspace(): Promise<Workspace> {
-  const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
   if (!response.ok) throw new Error(response.error?.message ?? '无法读取 Orca 工作区');
   const active = response.result.worktrees.filter((row: { isActive: boolean }) => row.isActive);
@@ -48,7 +50,7 @@ export async function activeWorkspace(): Promise<Workspace> {
 
 export async function workspaceBySelector(selector: string): Promise<Workspace> {
   if (!selector || selector.length > 2000 || selector.includes('\0')) throw new Error('工作区标识无效');
-  const { stdout } = await run(CLI, ['worktree', 'show', '--worktree', selector, '--json'], { timeout: 12_000, maxBuffer: 1024 * 1024 });
+  const { stdout } = await run(CLI, ['worktree', 'show', '--worktree', selector, '--json'], { timeout: 12_000, maxBuffer: 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
   const row = response.result?.worktree;
   if (!response.ok || !row || row.hostId && row.hostId !== 'local' || row.address?.environment !== 'local') throw new Error('提交阅读的本机工作区不可用');

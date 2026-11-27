@@ -2,7 +2,7 @@ import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker';
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { activeWorkspace, CLI, documentContext, inside, sourceFiles, matchDocument } from './project';
+import { activeWorkspace, CLI, CLI_ENV, documentContext, inside, sourceFiles, matchDocument } from './project';
 import { ensureRuntime, run, type Runtime } from './runtime';
 import { LanguageServer } from './language-server';
 import { WebLanguageServer } from './web-language-server';
@@ -28,6 +28,8 @@ function source(input: unknown): string {
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
+  // Names only, never values: the worker may run with a reduced environment and this is the quickest way to know which.
+  orca.log(`entorno del worker: ${Object.keys(process.env).sort().join(',')} | ejecutable: ${process.execPath} | cwd: ${process.cwd()}`);
   const sessions = new Map<string, Session>();
   const servers = new Map<string, ServerEntry>();
   const pending = new Map<string, LocationSnapshot & { navigationId: number }>();
@@ -48,6 +50,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (progressUpdates.size) { progressTimer = setTimeout(flushProgress, 250); progressTimer.unref(); }
   }
   function postProgress(panel: string, message: string): void {
+    orca.log(`progreso: ${message}`);
     progressUpdates.set(panel, message);
     if (!progressTimer) { progressTimer = setTimeout(flushProgress, 250); progressTimer.unref(); }
   }
@@ -112,7 +115,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const destination = { ...target, navigationId: ++navigationId };
     pending.set(target.uri, destination);
     while (pending.size > 100) pending.delete(pending.keys().next().value!);
-    await run(CLI, ['file', 'open', file, '--line', String(target.range.start.line + 1), '--column', String(target.range.start.character + 1), '--worktree', session.context.workspace.selector, '--focus', '--json'], { timeout: 12_000 });
+    await run(CLI, ['file', 'open', file, '--line', String(target.range.start.line + 1), '--column', String(target.range.start.character + 1), '--worktree', session.context.workspace.selector, '--focus', '--json'], { timeout: 12_000, env: CLI_ENV });
     for (const [panel, other] of sessions) {
       if (other.context.uri === target.uri) orca.panels.post('reveal', { uri: target.uri, range: target.range, navigationId: destination.navigationId, ...(target.viewport ? { viewport: target.viewport } : {}) }, { panel });
     }
@@ -124,8 +127,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     const attachVersion = (attachVersions.get(caller.panel.id) ?? 0) + 1;
     attachVersions.set(caller.panel.id, attachVersion);
     orca.panels.post('progress', { message: '正在识别当前文件…' }, { panel: caller.panel.id });
-    const workspace = await activeWorkspace();
-    const candidates = await matchDocument(workspace.root, text, data.readOnly === true);
+    const started = Date.now();
+    const lap = (stage: string) => orca.log(`attach ${stage}: ${Date.now() - started} ms`);
+    lap('start');
+    const workspace = await activeWorkspace().catch((error) => { orca.log(`attach workspace failed: ${errorMessage(error)}`); throw error; });
+    lap('workspace');
+    const candidates = await matchDocument(workspace.root, text, data.readOnly === true).catch((error) => { orca.log(`attach match failed: ${errorMessage(error)}`); throw error; });
+    lap(`candidates=${candidates.length}`);
     if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('文件已切换，已取消过期的文件识别');
     sourceChoices.set(caller.panel.id, { workspace, candidates });
     const chosen = typeof data.path === 'string' ? data.path : candidates.length === 1 ? candidates[0] : undefined;
@@ -147,7 +155,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     const location = pending.get(context.uri);
     const selection = location?.range ?? null;
     if (location) orca.log(`Java 目标位置：${context.path}:${location.range.start.line + 1}${location.viewport ? '（恢复滚动位置）' : ''}`);
-    void serverFor(session).then((server) => server.sync(context.uri, text)).catch((error) => { if (sessions.get(caller.panel.id) === session) orca.panels.post('progress', { message: errorMessage(error) }, { panel: caller.panel.id }); });
+    void serverFor(session).then((server) => server.sync(context.uri, text)).catch((error) => {
+      orca.log(`servidor de lenguaje falló: ${errorMessage(error)}`);
+      if (sessions.get(caller.panel.id) === session) orca.panels.post('progress', { message: errorMessage(error) }, { panel: caller.panel.id });
+    });
     return { uri: context.uri, path: context.path, root: context.root, selection, viewport: location?.viewport ?? null, navigationId: location?.navigationId ?? null };
   });
 

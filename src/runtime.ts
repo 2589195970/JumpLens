@@ -52,6 +52,13 @@ export function childEnv(extra: string[] = [], source: NodeJS.ProcessEnv = proce
   return env;
 }
 
+/** Orca starts plugin workers without APPDATA/LOCALAPPDATA on Windows; its CLI (to find the running app), Maven and Gradle need them. */
+export function withProfile(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  if (platform !== 'win32') return env;
+  const home = env.USERPROFILE || homedir();
+  return { ...env, APPDATA: env.APPDATA || path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: env.LOCALAPPDATA || path.join(home, 'AppData', 'Local') };
+}
+
 /** Settings are editable from the editor frame, so they are checked before any of them is used to start a process. */
 export async function validateSettings(settings: Settings): Promise<Settings> {
   const checked: Settings = {};

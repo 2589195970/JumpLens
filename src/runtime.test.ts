@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { childEnv, JDT_SHA256, LOMBOK_SHA256, parseExtraEnv, TEMURIN, TEMURIN_RELEASE, validateSettings } from './runtime';
+import { childEnv, JDT_SHA256, LOMBOK_SHA256, parseExtraEnv, TEMURIN, TEMURIN_RELEASE, validateSettings, withProfile } from './runtime';
 
 test('every pinned download hash is a SHA-256 and every JDK build belongs to the pinned release', () => {
   const hex = /^[a-f0-9]{64}$/;
@@ -26,6 +26,15 @@ test('child processes only inherit the minimal environment plus the variables th
   const withExtra = childEnv(['nexus_password'], source);
   assert.equal(withExtra.NEXUS_PASSWORD, 'p', 'extra names are case-insensitive');
   assert.equal(withExtra.GITHUB_TOKEN, undefined);
+});
+
+test('Windows workers get the profile folders the Orca CLI needs, without overriding existing ones', () => {
+  const filled = withProfile({ USERPROFILE: 'C:\\Users\\someone' }, 'win32');
+  assert.equal(filled.APPDATA, path.join('C:\\Users\\someone', 'AppData', 'Roaming'));
+  assert.equal(filled.LOCALAPPDATA, path.join('C:\\Users\\someone', 'AppData', 'Local'));
+  assert.equal(withProfile({ USERPROFILE: 'C:\\x', APPDATA: 'D:\\roaming' }, 'win32').APPDATA, 'D:\\roaming');
+  const posix = { PATH: '/bin' };
+  assert.equal(withProfile(posix, 'linux'), posix, 'other platforms are left untouched');
 });
 
 test('extra environment names are parsed defensively', () => {

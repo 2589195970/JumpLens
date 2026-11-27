@@ -3,7 +3,7 @@
   "id": "orcaj",
   "name": "OrcaJ",
   "version": "0.4.0",
-  "description": "Java、Vue 与 JS/TS 代码导航、Java 语义着色和同版本 Git 提交阅读，提供 One Dark 与 IDEA 配色。",
+  "description": "Navegación de código para Java, Vue y JS/TS, coloreado semántico de Java y lector de commits de Git de la misma versión, con paletas One Dark e IDEA.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -38,7 +38,7 @@
       },
       {
         "id": "commit-review",
-        "title": "OrcaJ 提交阅读",
+        "title": "OrcaJ Lector de commits",
         "extensions": [
           ".jumplens-review"
         ],
@@ -50,22 +50,22 @@
     "settings": [
       {
         "key": "javaHome",
-        "title": "语言服务 JDK 目录",
-        "description": "Java 25 或更高版本。留空时自动准备独立运行环境。",
+        "title": "Carpeta del JDK del servicio de lenguaje",
+        "description": "Java 25 o superior. Si queda vacío, se prepara automáticamente un entorno de ejecución propio.",
         "type": "string",
         "default": ""
       },
       {
         "key": "projectJavaHome",
-        "title": "项目 JDK 目录",
-        "description": "用于分析项目的 JDK。留空时在 macOS 上优先识别已安装的 Java 8。",
+        "title": "Carpeta del JDK del proyecto",
+        "description": "JDK usado para analizar el proyecto. Si queda vacío, en macOS se usa de preferencia un Java 8 instalado; en Windows y Linux hay que indicarlo a mano.",
         "type": "string",
         "default": ""
       },
       {
         "key": "languageServerHome",
-        "title": "JDT LS 目录",
-        "description": "留空时自动准备 Eclipse JDT LS 1.63.0。",
+        "title": "Carpeta de JDT LS",
+        "description": "Si queda vacío, se prepara automáticamente Eclipse JDT LS 1.63.0.",
         "type": "string",
         "default": ""
       },
@@ -78,8 +78,8 @@
       },
       {
         "key": "syntaxPalette",
-        "title": "代码配色",
-        "description": "源码、候选预览与提交阅读使用的符号配色；原生 Git 差异在外观设置中选择同名 OrcaJ 编辑器主题。",
+        "title": "Paleta de colores del código",
+        "description": "Colores de símbolos usados en el código fuente, las vistas previas de candidatos y el lector de commits. Para el diff nativo de Git, elegí el tema de editor OrcaJ del mismo nombre en Apariencia.",
         "type": "string",
         "default": "onedark",
         "enum": [
@@ -95,7 +95,7 @@
     "newFiles": [
       {
         "id": "commit-review",
-        "title": "OrcaJ 提交阅读",
+        "title": "OrcaJ Lector de commits",
         "extension": ".jumplens-review",
         "template": "dist/review-template.json"
       }

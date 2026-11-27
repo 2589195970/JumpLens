@@ -78,23 +78,23 @@ async function exists(file: string): Promise<boolean> {
 
 async function download(url: string, destination: string, sha256: string, progress: Progress): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(600_000) });
-  if (!response.ok || !response.body) throw new Error(`下载失败（HTTP ${response.status}）：${url}`);
+  if (!response.ok || !response.body) throw new Error(`La descarga falló (HTTP ${response.status}): ${url}`);
   const size = Number(response.headers.get('content-length'));
   const hash = createHash('sha256');
   let received = 0;
   let lastUpdate = 0;
   const meter = new Transform({ transform(chunk, _encoding, callback) {
     received += chunk.length;
-    if (received > 600 * 1024 * 1024) return callback(new Error('下载文件超出大小限制'));
+    if (received > 600 * 1024 * 1024) return callback(new Error('El archivo descargado supera el tamaño máximo permitido'));
     hash.update(chunk);
     if (Date.now() - lastUpdate > 1000) {
       lastUpdate = Date.now();
-      progress(`正在下载运行组件：${Math.round(received / 1024 / 1024)} MB${size ? ` / ${Math.round(size / 1024 / 1024)} MB` : ''}`);
+      progress(`Descargando componentes de ejecución: ${Math.round(received / 1024 / 1024)} MB${size ? ` / ${Math.round(size / 1024 / 1024)} MB` : ''}`);
     }
     callback(null, chunk);
   }});
   await pipeline(Readable.fromWeb(response.body as never), meter, createWriteStream(destination, { flags: 'wx' }));
-  if (hash.digest('hex') !== sha256.toLowerCase()) throw new Error('下载校验失败，请重试');
+  if (hash.digest('hex') !== sha256.toLowerCase()) throw new Error('Falló la verificación de la descarga; probá de nuevo');
 }
 
 async function extract(url: string, checksum: string, destination: string, progress: Progress): Promise<void> {
@@ -104,7 +104,7 @@ async function extract(url: string, checksum: string, destination: string, progr
   await mkdir(staging, { recursive: true });
   try {
     await download(url, archive, checksum, progress);
-    progress('校验通过，正在解压运行组件…');
+    progress('Verificación correcta; descomprimiendo componentes de ejecución…');
     // No -z: tar detects .tar.gz and .zip (Temurin ships a zip on Windows) by content.
     await run('tar', ['-xf', archive, '-C', staging], { timeout: 120_000 });
     try { await rename(staging, destination); }
@@ -143,7 +143,7 @@ async function validJava(file: string): Promise<boolean> {
 async function ensureJava(settings: Settings, progress: Progress): Promise<string> {
   if (settings.javaHome) {
     const java = await findJava(settings.javaHome);
-    if (!java || !await validJava(java)) throw new Error('语言服务器 JDK 需要 Java 25 或更高版本，请检查插件设置');
+    if (!java || !await validJava(java)) throw new Error('El JDK del servidor de lenguaje requiere Java 25 o superior; revisá los ajustes del plugin');
     return java;
   }
   const cached = path.join(CACHE, 'jdk-25');
@@ -161,13 +161,13 @@ async function ensureJava(settings: Settings, progress: Progress): Promise<strin
   for (const java of candidates) if (java && await validJava(java)) return java;
   const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : process.platform === 'win32' ? 'windows' : null;
   const architecture = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x64' : null;
-  if (!os || !architecture) throw new Error('请在插件设置中指定 Java 25 的安装目录');
+  if (!os || !architecture) throw new Error('Indicá en los ajustes del plugin la carpeta de instalación de Java 25');
   const build = TEMURIN[`${os}-${architecture}`];
-  if (!build) throw new Error('请在插件设置中指定 Java 25 的安装目录');
-  progress(`首次使用：准备 Java 语言服务运行环境（Temurin ${TEMURIN_RELEASE}）…`);
+  if (!build) throw new Error('Indicá en los ajustes del plugin la carpeta de instalación de Java 25');
+  progress(`Primer uso: preparando el entorno de Java para el servicio de lenguaje (Temurin ${TEMURIN_RELEASE})…`);
   await extract(`${TEMURIN_BASE}${build.file}`, build.sha256, cached, progress);
   const java = await findJava(cached);
-  if (!java || !await validJava(java)) throw new Error('Java 运行环境安装失败');
+  if (!java || !await validJava(java)) throw new Error('No se pudo instalar el entorno de ejecución de Java');
   return java;
 }
 
@@ -176,8 +176,8 @@ export async function ensureRuntime(rawSettings: Settings = {}, progress: Progre
   const java = await ensureJava(settings, progress);
   const server = settings.languageServerHome || path.join(CACHE, `jdtls-${JDT_VERSION}`);
   if (!await exists(path.join(server, 'plugins'))) {
-    if (settings.languageServerHome) throw new Error('JDT LS 目录中缺少 plugins，请检查插件设置');
-    progress('首次使用：准备 Java 语言服务器…');
+    if (settings.languageServerHome) throw new Error('Falta la carpeta plugins en la carpeta de JDT LS; revisá los ajustes del plugin');
+    progress('Primer uso: preparando el servidor de lenguaje Java…');
     await extract(JDT_URL, JDT_SHA256, server, progress);
   }
   let projectJavaHome = settings.projectJavaHome;
@@ -193,18 +193,18 @@ export async function ensureRuntime(rawSettings: Settings = {}, progress: Progre
       const version = await run(path.join(projectJavaHome, `bin/${JAVA}`), ['-version'], { timeout: 10_000 });
       major = `${version.stderr}${version.stdout}`.match(/version "(1\.8|\d+)/)?.[1];
     }
-    if (!major) throw new Error('无法识别项目 JDK 版本，请检查插件设置中的项目 JDK 目录');
+    if (!major) throw new Error('No se pudo identificar la versión del JDK del proyecto; revisá la carpeta del JDK del proyecto en los ajustes del plugin');
     projectJavaName = `JavaSE-${major}`;
   }
   const lombok = path.join(CACHE, 'lombok-1.18.42.jar');
   if (!await exists(lombok)) {
-    progress('正在准备 Lombok 分析支持…');
+    progress('Preparando el soporte de análisis de Lombok…');
     const temporary = `${lombok}.${randomUUID()}.part`;
     try {
       await download('https://repo.maven.apache.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar', temporary, LOMBOK_SHA256, progress);
       await rename(temporary, lombok);
     } finally { await rm(temporary, { force: true }); }
   }
-  progress('Java 运行环境已就绪');
+  progress('Entorno de Java listo');
   return { java, server, projectJavaHome, projectJavaName, lombok, extraEnv: parseExtraEnv(settings.extraEnv) };
 }

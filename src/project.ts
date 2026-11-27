@@ -39,21 +39,21 @@ const RG = bundled('ripgrep', `${process.platform}-${process.arch}`, 'rg') ?? ((
 export async function activeWorkspace(): Promise<Workspace> {
   const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
-  if (!response.ok) throw new Error(response.error?.message ?? '无法读取 Orca 工作区');
+  if (!response.ok) throw new Error(response.error?.message ?? 'No se pudo leer el workspace de Orca');
   const active = response.result.worktrees.filter((row: { isActive: boolean }) => row.isActive);
-  if (active.length !== 1) throw new Error('请先在 Orca 中选择当前工程的工作区');
+  if (active.length !== 1) throw new Error('Primero elegí en Orca el workspace del proyecto actual');
   const row = active[0];
-  if ((row.hostId && row.hostId !== 'local') || row.address?.environment !== 'local') throw new Error('代码导航目前支持本机工作区');
-  if (!row.address?.worktree) throw new Error('当前工作区地址不可用');
+  if ((row.hostId && row.hostId !== 'local') || row.address?.environment !== 'local') throw new Error('La navegación de código solo funciona con workspaces locales');
+  if (!row.address?.worktree) throw new Error('La dirección del workspace actual no está disponible');
   return { root: await realpath(row.path), selector: row.address.worktree };
 }
 
 export async function workspaceBySelector(selector: string): Promise<Workspace> {
-  if (!selector || selector.length > 2000 || selector.includes('\0')) throw new Error('工作区标识无效');
+  if (!selector || selector.length > 2000 || selector.includes('\0')) throw new Error('Identificador de workspace no válido');
   const { stdout } = await run(CLI, ['worktree', 'show', '--worktree', selector, '--json'], { timeout: 12_000, maxBuffer: 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
   const row = response.result?.worktree;
-  if (!response.ok || !row || row.hostId && row.hostId !== 'local' || row.address?.environment !== 'local') throw new Error('提交阅读的本机工作区不可用');
+  if (!response.ok || !row || row.hostId && row.hostId !== 'local' || row.address?.environment !== 'local') throw new Error('El workspace local del lector de commits no está disponible');
   return { root: await realpath(row.path), selector: row.address.worktree };
 }
 
@@ -85,7 +85,7 @@ export async function matchDocument(root: string, text: string, exactOnly = fals
   const identity = sourceIdentity(text);
   const java = /^\s*(?:package\s+[\w.]+\s*;|import\s+(?:static\s+)?[\w.*]+\s*;|public\s+(?:(?:abstract|final|sealed)\s+)*(?:class|interface|enum|record)\s)/m.test(text);
   const files = await sourceFiles(root);
-  if (files.length > 50_000) throw new Error('工作区源码文件过多，请打开具体工程后重试');
+  if (files.length > 50_000) throw new Error('El workspace tiene demasiados archivos de código; abrí un proyecto concreto y probá de nuevo');
   const named = java && identity.names.length ? files.filter((file) => file.endsWith('.java') && identity.names.includes(path.basename(file, '.java'))) : files;
   const candidates = named.length ? named : files;
   const exact: string[] = [];
@@ -130,6 +130,6 @@ export async function projectRoot(file: string, workspaceRoot: string): Promise<
 
 export async function documentContext(file: string, workspace: Workspace): Promise<DocumentContext> {
   const canonical = await realpath(file);
-  if (!inside(workspace.root, canonical) || !sourceExtensions.includes(path.extname(canonical).slice(1))) throw new Error('请选择当前工作区内的 Java、Vue 或 JS/TS 文件');
+  if (!inside(workspace.root, canonical) || !sourceExtensions.includes(path.extname(canonical).slice(1))) throw new Error('Elegí un archivo Java, Vue o JS/TS dentro del workspace actual');
   return { uri: pathToFileURL(canonical).href, path: canonical, root: await projectRoot(canonical, workspace.root), workspace };
 }

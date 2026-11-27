@@ -30,14 +30,14 @@ export class WebLanguageServer implements NavigationServer {
     const dist = existsSync(path.join(moduleDir, 'web-runtime')) ? moduleDir : path.resolve(moduleDir, '../dist');
     const modules = path.join(dist, 'web-runtime/node_modules');
     this.runtimeModules = modules;
-    this.progress('正在启动 Vue / TypeScript 分析服务…');
+    this.progress('Iniciando el servicio de análisis de Vue / TypeScript…');
     const child = spawn(process.execPath, [path.join(modules, '@vue/language-server/bin/vue-language-server.js'), '--stdio'], { cwd: this.root, env: { ...childEnv(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }, stdio: 'pipe' });
     this.child = child;
     child.stderr.on('data', (chunk) => { this.stderr = (this.stderr + String(chunk)).slice(-4000); });
     const connection = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));
     this.connection = connection;
     child.on('error', (error) => { this.log(error.message); this.stopped = true; connection.dispose(); });
-    child.on('exit', (code) => { this.log(`Vue / TS 服务退出：${code ?? 'signal'} ${this.stderr}`); this.stopped = true; connection.dispose(); });
+    child.on('exit', (code) => { this.log(`El servicio Vue / TS terminó: ${code ?? 'signal'} ${this.stderr}`); this.stopped = true; connection.dispose(); });
     connection.onError((error) => this.log(String(error)));
     connection.onRequest('workspace/configuration', (params: { items: { section?: string }[] }) => params.items.map(({ section }) => {
       if (section === 'typescript' || section === 'javascript') return { preferences: {}, implicitProjectConfig: { checkJs: true, allowJs: true } };
@@ -71,23 +71,23 @@ export class WebLanguageServer implements NavigationServer {
           void connection.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: pathToFileURL(file).href, type: existsSync(file) ? 2 : 3 }] }).catch(() => {});
         });
         this.watcher.on('error', (error) => this.log(error.message));
-      } catch (error) { this.log(`文件监听不可用：${error}`); }
-      this.progress('Vue / TypeScript · 分析已就绪');
-    } catch (error) { this.dispose(); throw new Error(`Vue / TS 分析服务启动失败：${error}`); }
+      } catch (error) { this.log(`La vigilancia de archivos no está disponible: ${error}`); }
+      this.progress('Vue / TypeScript · Análisis listo');
+    } catch (error) { this.dispose(); throw new Error(`No se pudo iniciar el servicio de análisis de Vue / TS: ${error}`); }
   }
 
   private async request<T>(method: string, params: unknown, signal?: AbortSignal): Promise<T> {
-    if (!this.connection || this.stopped) throw new Error(`Vue / TS 分析服务不可用：${this.stderr.slice(-500)}`);
+    if (!this.connection || this.stopped) throw new Error(`El servicio de análisis de Vue / TS no está disponible: ${this.stderr.slice(-500)}`);
     const token = new CancellationTokenSource();
     const abort = () => token.cancel();
-    if (signal?.aborted) throw new Error('请求已取消');
+    if (signal?.aborted) throw new Error('Solicitud cancelada');
     signal?.addEventListener('abort', abort, { once: true });
     try { return await this.connection.sendRequest<T>(method, params, token.token); }
     finally { signal?.removeEventListener('abort', abort); token.dispose(); }
   }
 
   async sync(uri: string, text: string): Promise<void> {
-    if (this.stopped) throw new Error('Vue / TS 分析服务已停止，请重新连接');
+    if (this.stopped) throw new Error('El servicio de análisis de Vue / TS se detuvo; reconectá');
     await (this.ready ??= this.launch());
     const action = this.queue.then(async () => {
       const previous = this.documents.get(uri);
@@ -112,7 +112,7 @@ export class WebLanguageServer implements NavigationServer {
     }
     return targets;
   }
-  async virtualText(): Promise<string> { throw new Error('此语言服务仅提供磁盘源码预览'); }
+  async virtualText(): Promise<string> { throw new Error('Este servicio de lenguaje solo ofrece vista previa del código en disco'); }
   async close(uri: string): Promise<void> {
     if (this.documents.delete(uri) && !this.stopped) await this.connection?.sendNotification('textDocument/didClose', { textDocument: { uri } });
   }

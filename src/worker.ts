@@ -19,11 +19,11 @@ type ServerEntry = { server: NavigationServer; lastUsed: number };
 let cleanup: (() => void) | undefined;
 
 function object(input: unknown): Record<string, unknown> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('请求参数无效');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Parámetros de la solicitud no válidos');
   return input as Record<string, unknown>;
 }
 function source(input: unknown): string {
-  if (typeof input !== 'string' || input.length > 2 * 1024 * 1024) throw new Error('文件过大或内容无效');
+  if (typeof input !== 'string' || input.length > 2 * 1024 * 1024) throw new Error('El archivo es demasiado grande o su contenido no es válido');
   return input;
 }
 
@@ -84,7 +84,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   function sessionFor(context: PanelRequestContext): Session {
     const session = sessions.get(context.panel.id);
-    if (!session) throw new Error('请先识别当前文件，或点击重新连接');
+    if (!session) throw new Error('Primero identificá el archivo actual o tocá Reconectar');
     session.lastUsed = Date.now();
     return session;
   }
@@ -99,7 +99,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const value = object(range);
     for (const side of ['start', 'end']) {
       const point = object(value[side]);
-      if (!Number.isInteger(point.line) || !Number.isInteger(point.character) || Number(point.line) < 0 || Number(point.character) < 0) throw new Error('导航位置无效');
+      if (!Number.isInteger(point.line) || !Number.isInteger(point.character) || Number(point.line) < 0 || Number(point.character) < 0) throw new Error('Posición de navegación no válida');
     }
     let scroll: { top: number; left: number } | undefined;
     if (viewport && typeof viewport === 'object') {
@@ -111,7 +111,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function openFile(session: Session, target: LocationSnapshot): Promise<void> {
     const file = await realpath(fileURLToPath(target.uri));
-    if (!inside(session.context.workspace.root, file)) throw new Error('目标文件不在当前工作区');
+    if (!inside(session.context.workspace.root, file)) throw new Error('El archivo de destino no está en el workspace actual');
     const destination = { ...target, navigationId: ++navigationId };
     pending.set(target.uri, destination);
     while (pending.size > 100) pending.delete(pending.keys().next().value!);
@@ -126,7 +126,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const text = source(data.text);
     const attachVersion = (attachVersions.get(caller.panel.id) ?? 0) + 1;
     attachVersions.set(caller.panel.id, attachVersion);
-    orca.panels.post('progress', { message: '正在识别当前文件…' }, { panel: caller.panel.id });
+    orca.panels.post('progress', { message: 'Identificando el archivo actual…' }, { panel: caller.panel.id });
     const started = Date.now();
     const lap = (stage: string) => orca.log(`attach ${stage}: ${Date.now() - started} ms`);
     lap('start');
@@ -134,27 +134,27 @@ export default function activate(orca: OrcaWorkerApi): void {
     lap('workspace');
     const candidates = await matchDocument(workspace.root, text, data.readOnly === true).catch((error) => { orca.log(`attach match failed: ${errorMessage(error)}`); throw error; });
     lap(`candidates=${candidates.length}`);
-    if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('文件已切换，已取消过期的文件识别');
+    if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('Se cambió de archivo; se canceló la identificación anterior');
     sourceChoices.set(caller.panel.id, { workspace, candidates });
     const chosen = typeof data.path === 'string' ? data.path : candidates.length === 1 ? candidates[0] : undefined;
     if (!chosen) {
-      if (!candidates.length) throw new Error(data.readOnly === true ? '此只读源码与工作区版本不同，请从 OrcaJ 提交阅读打开历史版本' : '当前工作区未找到对应源码文件，请保存文件后重新连接');
+      if (!candidates.length) throw new Error(data.readOnly === true ? 'Este código de solo lectura difiere de la versión del workspace; abrí la versión histórica desde el lector de commits de OrcaJ' : 'No se encontró en el workspace actual el archivo correspondiente; guardá el archivo y reconectá');
       return { candidates: candidates.map((file) => ({ path: file, label: path.relative(workspace.root, file) })) };
     }
-    if (!candidates.includes(chosen)) throw new Error('文件匹配已变化，请重新选择');
+    if (!candidates.includes(chosen)) throw new Error('Cambió la coincidencia de archivos; elegí de nuevo');
     const context = await documentContext(chosen, workspace);
-    if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('文件已切换，已取消过期的文件识别');
+    if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('Se cambió de archivo; se canceló la identificación anterior');
     const previous = sessions.get(caller.panel.id);
     const session = { context, text, lastUsed: Date.now() };
     sessions.set(caller.panel.id, session);
-    orca.log(`Java 文件绑定：${context.path}`);
+    orca.log(`Archivo Java vinculado: ${context.path}`);
     if (previous && previous.context.uri !== context.uri && ![...sessions.values()].some((other) => other.context.uri === previous.context.uri)) {
       void servers.get(serverKey(previous.context))?.server.close(previous.context.uri).catch((error) => orca.log(errorMessage(error)));
     }
     permitted.set(caller.panel.id, new Set([context.uri]));
     const location = pending.get(context.uri);
     const selection = location?.range ?? null;
-    if (location) orca.log(`Java 目标位置：${context.path}:${location.range.start.line + 1}${location.viewport ? '（恢复滚动位置）' : ''}`);
+    if (location) orca.log(`Java posición de destino: ${context.path}:${location.range.start.line + 1}${location.viewport ? ' (restaurando el scroll)' : ''}`);
     void serverFor(session).then((server) => server.sync(context.uri, text)).catch((error) => {
       orca.log(`servidor de lenguaje falló: ${errorMessage(error)}`);
       if (sessions.get(caller.panel.id) === session) orca.panels.post('progress', { message: errorMessage(error) }, { panel: caller.panel.id });
@@ -168,7 +168,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const destination = pending.get(session.context.uri);
     if (data.uri === session.context.uri && destination && destination.navigationId === data.navigationId) {
       pending.delete(session.context.uri);
-      orca.log(`Java 已定位：${session.context.path}:${destination.range.start.line + 1}`);
+      orca.log(`Java ubicado: ${session.context.path}:${destination.range.start.line + 1}`);
     }
     return { ok: true };
   });
@@ -178,27 +178,27 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (buffer) return buffer.text;
     if (target.uri.startsWith('file:')) return readFile(fileURLToPath(target.uri), 'utf8');
     if (target.uri.startsWith('jdt:')) return (await serverFor(session)).virtualText(target.uri, signal);
-    throw new Error('目标文档类型不受支持');
+    throw new Error('Tipo de documento de destino no compatible');
   }
 
   orca.panels.handle('preview-source', async (input, caller) => {
     const selected = object(input).path;
     const choices = sourceChoices.get(caller.panel.id);
-    if (typeof selected !== 'string' || !choices?.candidates.includes(selected)) throw new Error('当前文件候选已变化，请重新选择');
+    if (typeof selected !== 'string' || !choices?.candidates.includes(selected)) throw new Error('Cambiaron los candidatos del archivo actual; elegí de nuevo');
     return sourcePreview(await readFile(selected, 'utf8'), { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, path.relative(choices.workspace.root, selected));
   });
 
   orca.panels.handle('preview', async (input, caller) => {
     const target = object(input) as unknown as Target;
     const session = sessionFor(caller);
-    if (!permitted.get(caller.panel.id)?.has(target.uri)) throw new Error('预览目标已过期，请重新查询');
+    if (!permitted.get(caller.panel.id)?.has(target.uri)) throw new Error('El destino de la vista previa venció; volvé a consultar');
     return sourcePreview(await targetText(session, target, caller.signal), target.range, target.label);
   });
 
   orca.panels.handle('files', async (input, caller) => {
     const session = sessionFor(caller);
     const query = object(input).query;
-    if (typeof query !== 'string' || query.length > 300) throw new Error('文件搜索条件无效');
+    if (typeof query !== 'string' || query.length > 300) throw new Error('Criterio de búsqueda de archivos no válido');
     const files = await sourceFiles(session.context.workspace.root);
     const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
     const targets = searchTargets(files.map((file) => ({ uri: pathToFileURL(file).href, label: path.relative(session.context.workspace.root, file), symbol: path.basename(file), range })), query);
@@ -233,7 +233,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const text = source(data.text);
     const position = object(data.position);
     const kind = data.kind as NavigationKind;
-    if (!['definition', 'implementation', 'references', 'typeDefinition'].includes(kind) || !Number.isInteger(position.line) || !Number.isInteger(position.character) || Number(position.line) < 0 || Number(position.character) < 0) throw new Error('跳转位置无效');
+    if (!['definition', 'implementation', 'references', 'typeDefinition'].includes(kind) || !Number.isInteger(position.line) || !Number.isInteger(position.character) || Number(position.line) < 0 || Number(position.character) < 0) throw new Error('Posición de salto no válida');
     session.text = text;
     const server = await serverFor(session);
     const point = { line: Number(position.line), character: Number(position.character) };
@@ -246,8 +246,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       effectiveKind = 'references';
       targets = uniqueTargets(await server.navigate(session.context.uri, text, point, 'references', caller.signal));
     }
-    if (sessions.get(caller.panel.id) !== session) throw new Error('文件已切换，已取消过期的导航查询');
-    orca.log(`Java ${kind}：${session.context.path}:${Number(position.line) + 1}:${Number(position.character) + 1} -> ${targets.length} 个结果`);
+    if (sessions.get(caller.panel.id) !== session) throw new Error('Se cambió de archivo; se canceló la consulta de navegación anterior');
+    orca.log(`Java ${kind}: ${session.context.path}:${Number(position.line) + 1}:${Number(position.character) + 1} -> ${targets.length} resultados`);
     const allowed = permitted.get(caller.panel.id)!;
     const texts = new Map<string, string>();
     for (let index = 0; index < targets.length; index++) {
@@ -265,15 +265,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     const data = object(input);
     const session = sessionFor(caller);
     const target = data as unknown as Target;
-    if (typeof target.uri !== 'string' || !permitted.get(caller.panel.id)?.has(target.uri)) throw new Error('目标不属于本次导航查询结果');
+    if (typeof target.uri !== 'string' || !permitted.get(caller.panel.id)?.has(target.uri)) throw new Error('El destino no pertenece a los resultados de esta consulta de navegación');
     const range = object(target.range);
     const start = object(range.start);
-    if (!Number.isInteger(start.line) || !Number.isInteger(start.character) || Number(start.line) < 0 || Number(start.character) < 0) throw new Error('目标位置无效');
+    if (!Number.isInteger(start.line) || !Number.isInteger(start.character) || Number(start.line) < 0 || Number(start.character) < 0) throw new Error('Posición de destino no válida');
     if (target.uri.startsWith('jdt:')) {
       const text = await (await serverFor(session)).virtualText(target.uri, caller.signal);
       return { virtual: true, text, uri: target.uri, range: target.range, label: target.label };
     }
-    if (!target.uri.startsWith('file:')) throw new Error('当前目标文档类型不受支持');
+    if (!target.uri.startsWith('file:')) throw new Error('El tipo de documento de destino actual no es compatible');
     const file = await realpath(fileURLToPath(target.uri));
     if (!inside(session.context.workspace.root, file)) {
       // Sources outside the workspace are read-only, never saved through the current tab.
@@ -281,7 +281,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     const origin = originOf(session, data.origin, data.originViewport);
     await openFile(session, target);
-    orca.log(`Java 已打开：${file}:${target.range.start.line + 1}`);
+    orca.log(`Java abierto: ${file}:${target.range.start.line + 1}`);
     historyFor(session).record(origin);
     for (const [panel, other] of sessions) {
       if (other.context.workspace.selector === session.context.workspace.selector) orca.panels.post('history', historyFor(session).state, { panel });
@@ -292,7 +292,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('history-state', (_input, caller) => historyFor(sessionFor(caller)).state);
   orca.panels.handle('history', async (input, caller) => {
     const data = object(input);
-    if (data.direction !== 'back' && data.direction !== 'forward') throw new Error('导航方向无效');
+    if (data.direction !== 'back' && data.direction !== 'forward') throw new Error('Dirección de navegación no válida');
     const session = sessionFor(caller);
     const history = historyFor(session);
     const destination = history.peek(data.direction);
@@ -301,7 +301,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     for (const [panel, other] of sessions) {
       if (other.context.workspace.selector === session.context.workspace.selector) orca.panels.post('history', history.state, { panel });
     }
-    if (target) orca.log(`Java ${data.direction}：${target.uri}:${target.range.start.line + 1}`);
+    if (target) orca.log(`Java ${data.direction}: ${target.uri}:${target.range.start.line + 1}`);
     return { target: target ?? null };
   });
 

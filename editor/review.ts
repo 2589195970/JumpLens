@@ -28,7 +28,7 @@ let preferences: { workspace?: string; repository?: string; revision?: string; f
 try {
   const value = JSON.parse(documentSession.value || '{}');
   for (const key of ['workspace', 'repository', 'revision', 'file'] as const) if (typeof value?.[key] === 'string') preferences[key] = value[key];
-} catch { status('阅读配置无效，将使用当前工作区'); }
+} catch { status('La configuración de lectura no es válida; se usará el workspace actual'); }
 await setupPalette(element<HTMLSelectElement>('syntax-palette'));
 
 function persist() {
@@ -58,11 +58,11 @@ async function definition(editor: EditorView, side: 'before' | 'after') {
   const selected = editor.state.selection.main.head;
   const line = editor.state.doc.lineAt(selected);
   const controller = loading = new AbortController();
-  status('正在查找同版本定义…');
+  status('Buscando la definición en la misma versión…');
   try {
     const results = await request<(SourcePreview & { revision: string })[]>('review-definition', { side, generation: current, position: { line: line.number - 1, character: selected - line.from } }, controller.signal);
     if (current !== generation || controller.signal.aborted) return;
-    if (!results.length) { status('此版本没有可预览的定义'); return; }
+    if (!results.length) { status('Esta versión no tiene una definición para previsualizar'); return; }
     const target = element<HTMLSelectElement>('preview-target');
     target.replaceChildren(...results.map((result, i) => new Option(result.path, String(i))));
     target.hidden = results.length === 1;
@@ -77,21 +77,21 @@ async function definition(editor: EditorView, side: 'before' | 'after') {
     };
     target.onchange = show;
     show();
-    status('定义来自当前提交侧的同版本源码');
+    status('La definición proviene del código de la misma versión, en este lado del commit');
   } catch (error) { if (!controller.signal.aborted && current === generation) status(errorMessage(error)); }
 }
 
 function extensions(document: RevisionDocument | undefined, side: 'before' | 'after', version: number) {
   const language = languageForPath(document?.path ?? 'unknown.txt');
   return [codeEditor(language), theme, EditorState.readOnly.of(true), EditorView.editable.of(false),
-    EditorView.contentAttributes.of({ 'aria-label': side === 'before' ? '父提交只读源码' : '本次提交只读源码' }),
+    EditorView.contentAttributes.of({ 'aria-label': side === 'before' ? 'Código del commit padre, solo lectura' : 'Código de este commit, solo lectura' }),
     ...(document && language === 'java' ? semanticHighlighting(async (_text, signal) => {
       try {
         const tokens = await request<SemanticSpan[]>('review-semantic', { side, generation: version }, signal);
-        if (version === generation) status(tokens.length ? 'Java 语义着色已就绪 · Cmd/Ctrl+B 查看同版本定义' : 'Java 语法高亮 · Cmd/Ctrl+B 查看同版本定义');
+        if (version === generation) status(tokens.length ? 'Coloreado semántico de Java listo · Cmd/Ctrl+B para ver la definición de la misma versión' : 'Resaltado de sintaxis de Java · Cmd/Ctrl+B para ver la definición de la misma versión');
         return tokens;
       } catch (error) {
-        if (version === generation && !signal.aborted) status(`已显示语法高亮；符号分析暂不可用：${errorMessage(error)}`);
+        if (version === generation && !signal.aborted) status(`Se muestra el resaltado de sintaxis; el análisis de símbolos no está disponible por ahora: ${errorMessage(error)}`);
         throw error;
       }
     }) : []),
@@ -116,7 +116,7 @@ async function chooseFile(index: number) {
   closePreview();
   merge?.destroy(); merge = undefined;
   for (const child of Array.from(files.querySelectorAll<HTMLButtonElement>('button'))) child.setAttribute('aria-pressed', String(Number(child.dataset.index) === index));
-  status('正在读取提交文件…');
+  status('Leyendo los archivos del commit…');
   element('empty').hidden = false;
   try {
     const result = await request<{ before: RevisionDocument | null; after: RevisionDocument | null; generation: number }>('review-file', { index });
@@ -125,16 +125,16 @@ async function chooseFile(index: number) {
     documents = { before: result.before ?? undefined, after: result.after ?? undefined };
     preferences.file = documents.after?.path ?? documents.before?.path;
     persist();
-    const label = (doc: RevisionDocument | undefined) => doc ? `${doc.revision.slice(0, 8)} · ${doc.path}` : '此侧不存在文件';
+    const label = (doc: RevisionDocument | undefined) => doc ? `${doc.revision.slice(0, 8)} · ${doc.path}` : 'Este lado no tiene el archivo';
     element('before-label').textContent = label(documents.before);
     element('after-label').textContent = label(documents.after);
     merge = new MergeView({ parent: element('merge'), a: { doc: documents.before?.text ?? '', extensions: extensions(documents.before, 'before', generation) }, b: { doc: documents.after?.text ?? '', extensions: extensions(documents.after, 'after', generation) }, collapseUnchanged: { margin: 5, minSize: 8 }, gutter: true });
     element('empty').hidden = true;
-    element('chunks').textContent = `${merge.chunks.length} 处变更`;
+    element('chunks').textContent = `${merge.chunks.length} cambios`;
     element<HTMLButtonElement>('previous').disabled = element<HTMLButtonElement>('next').disabled = !merge.chunks.length;
     focused = documents.after ? merge.b : merge.a;
     lastSide = documents.after ? 'after' : 'before';
-    status('只读提交差异 · Java 符号分析在后台完成 · Cmd/Ctrl+B 查看定义');
+    status('Diferencias del commit, solo lectura · El análisis de símbolos de Java termina en segundo plano · Cmd/Ctrl+B para ver la definición');
     goToNextChunk(focused);
   } catch (error) { if (id === loadId) { status(errorMessage(error)); element('empty').textContent = errorMessage(error); } }
 }
@@ -147,8 +147,8 @@ async function loadCommit() {
   merge?.destroy(); merge = undefined;
   files.replaceChildren();
   element('empty').hidden = false;
-  element('empty').textContent = '正在读取提交…';
-  status('正在读取提交…');
+  element('empty').textContent = 'Leyendo el commit…';
+  status('Leyendo el commit…');
   try {
     const selected = await request<ReviewCommit>('review-load', { repository: repository.value, revision: revision.value.trim() || 'HEAD' });
     if (id !== loadId) return;
@@ -159,7 +159,7 @@ async function loadCommit() {
     delete preferences.file;
     persist();
     element('summary').textContent = `${selected.revision.slice(0, 8)} · ${selected.subject} · ${new Date(selected.date).toLocaleString()}`;
-    element('file-count').textContent = `${selected.files.length} 个文件${selected.parent ? '' : ' · 根提交'}`;
+    element('file-count').textContent = `${selected.files.length} archivos${selected.parent ? '' : ' · commit raíz'}`;
     selected.files.forEach((file, index) => {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.index = String(index);
       const flag = document.createElement('span'); flag.className = 'file-status'; flag.dataset.status = file.status[0]; flag.textContent = file.status[0];
@@ -171,7 +171,7 @@ async function loadCommit() {
       button.title = file.beforePath && file.afterPath && file.beforePath !== file.afterPath ? `${file.beforePath} → ${file.afterPath}` : filename; button.append(flag, name); button.onclick = () => { void chooseFile(index); }; files.append(button);
     });
     if (selected.files.length) await chooseFile(Math.max(0, selected.files.findIndex((file) => (file.afterPath ?? file.beforePath) === previousFile)));
-    else { element('empty').textContent = '此提交没有相对第一父提交的文件变更'; status('没有文件变更'); }
+    else { element('empty').textContent = 'Este commit no tiene cambios de archivos respecto del primer commit padre'; status('Sin cambios de archivos'); }
   } catch (error) { if (id === loadId) { status(errorMessage(error)); element('empty').textContent = errorMessage(error); } }
 }
 
@@ -200,5 +200,5 @@ try {
   if (preferences.repository && result.repositories.includes(preferences.repository)) repository.value = preferences.repository;
   repository.title = result.workspace;
   if (result.repositories.length) await selectRepository();
-  else { element('summary').textContent = '当前工作区没有 Git 仓库'; status('请在 Git 项目或包含子仓库的文件夹工作区打开提交阅读'); }
+  else { element('summary').textContent = 'El workspace actual no tiene repositorios Git'; status('Abrí el lector de commits en un proyecto Git o en un workspace de carpeta que contenga subrepositorios'); }
 } catch (error) { status(errorMessage(error)); }

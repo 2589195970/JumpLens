@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,31 +9,31 @@
   <link rel="stylesheet" href="./palette.css">
 </head>
 <body>
-  <nav class="toolbar" aria-label="代码导航操作">
+  <nav class="toolbar" aria-label="Acciones de navegación de código">
     <div class="toolbar-group">
-      <button id="back" class="icon-button" data-icon="back" aria-label="返回上次跳转位置" title="返回（⌘[ / Ctrl+Alt+←）" disabled></button>
-      <button id="forward" class="icon-button" data-icon="forward" aria-label="前往下次跳转位置" title="前进（⌘] / Ctrl+Alt+→）" disabled></button>
+      <button id="back" class="icon-button" data-icon="back" aria-label="Volver a la posición anterior" title="Atrás (⌘[ / Ctrl+Alt+←)" disabled></button>
+      <button id="forward" class="icon-button" data-icon="forward" aria-label="Ir a la posición siguiente" title="Adelante (⌘] / Ctrl+Alt+→)" disabled></button>
     </div>
     <span class="separator" aria-hidden="true"></span>
-    <button id="definition" data-icon="definition" title="跳转定义（Cmd/Ctrl+B 或 F12）" disabled>定义</button>
-    <button id="implementation" data-icon="implementation" title="跳转实现（Cmd/Ctrl+Alt+B）" disabled>实现</button>
-    <button id="references" data-icon="references" title="查找引用（Shift+F12）" disabled>引用</button>
+    <button id="definition" data-icon="definition" title="Ir a la definición (Cmd/Ctrl+B o F12)" disabled>Definición</button>
+    <button id="implementation" data-icon="implementation" title="Ir a la implementación (Cmd/Ctrl+Alt+B)" disabled>Implementación</button>
+    <button id="references" data-icon="references" title="Buscar referencias (Shift+F12)" disabled>Referencias</button>
     <details id="more-actions" class="more-actions">
-      <summary class="icon-button" aria-label="更多导航操作" title="更多操作"><span data-icon="more"></span></summary>
+      <summary class="icon-button" aria-label="Más acciones de navegación" title="Más acciones"><span data-icon="more"></span></summary>
       <div class="action-menu">
-        <button id="type-definition" data-icon="type" disabled><span>跳转类型</span><kbd>⌘⇧B</kbd></button>
-        <button id="quick-definition" data-icon="code" disabled><span>预览定义</span><kbd>⌥Space</kbd></button>
+        <button id="type-definition" data-icon="type" disabled><span>Ir al tipo</span><kbd>⌘⇧B</kbd></button>
+        <button id="quick-definition" data-icon="code" disabled><span>Vista previa de la definición</span><kbd>⌥Space</kbd></button>
         <div class="menu-divider"></div>
-        <button id="reconnect" data-icon="refresh"><span>重新连接语言服务</span></button>
+        <button id="reconnect" data-icon="refresh"><span>Reconectar servicio de lenguaje</span></button>
       </div>
     </details>
-    <button id="find-file" class="file-search" data-icon="search" title="按名称或路径查找文件（Cmd+Shift+O / Ctrl+Shift+N）" disabled><span>查找文件</span><kbd id="file-shortcut">⌘⇧O</kbd></button>
-    <select id="syntax-palette" aria-label="代码配色" title="代码配色"></select>
+    <button id="find-file" class="file-search" data-icon="search" title="Buscar archivo por nombre o ruta (Cmd+Shift+O / Ctrl+Shift+N)" disabled><span>Buscar archivo</span><kbd id="file-shortcut">⌘⇧O</kbd></button>
+    <select id="syntax-palette" aria-label="Paleta de colores del código" title="Paleta de colores del código"></select>
   </nav>
-  <main id="editor" class="editor" aria-label="代码编辑区"></main>
-  <footer id="status" class="status" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="status-text">正在连接 OrcaJ…</span><span id="path" class="path"></span><span id="language-name" class="language-name">Java</span></footer>
-  <section id="virtual" class="virtual" role="dialog" aria-label="只读源码" aria-modal="true">
-    <header><span data-icon="file"></span><strong id="virtual-title">源码预览</strong><span class="readonly-label">只读</span><button id="close-virtual" class="icon-button" data-icon="close" aria-label="关闭源码预览" title="关闭（Esc）"></button></header>
+  <main id="editor" class="editor" aria-label="Área del editor de código"></main>
+  <footer id="status" class="status" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="status-text">Conectando con OrcaJ…</span><span id="path" class="path"></span><span id="language-name" class="language-name">Java</span></footer>
+  <section id="virtual" class="virtual" role="dialog" aria-label="Código fuente de solo lectura" aria-modal="true">
+    <header><span data-icon="file"></span><strong id="virtual-title">Vista previa del código</strong><span class="readonly-label">Solo lectura</span><button id="close-virtual" class="icon-button" data-icon="close" aria-label="Cerrar vista previa del código" title="Cerrar (Esc)"></button></header>
     <div id="virtual-editor" class="editor"></div>
   </section>
   <script type="module" src="./editor.js"></script>

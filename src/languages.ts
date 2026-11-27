@@ -12,5 +12,5 @@ export function lspLanguage(file: string): string {
   return language === 'tsx' ? 'typescriptreact' : language === 'jsx' ? 'javascriptreact' : language;
 }
 export function languageName(language: CodeLanguage): string {
-  return ({ java: 'Java', vue: 'Vue', typescript: 'TypeScript', tsx: 'TSX', javascript: 'JavaScript', jsx: 'JSX', json: 'JSON', html: 'HTML', css: 'CSS', scss: 'SCSS', sass: 'Sass', text: '文本' })[language];
+  return ({ java: 'Java', vue: 'Vue', typescript: 'TypeScript', tsx: 'TSX', javascript: 'JavaScript', jsx: 'JSX', json: 'JSON', html: 'HTML', css: 'CSS', scss: 'SCSS', sass: 'Sass', text: 'Texto' })[language];
 }

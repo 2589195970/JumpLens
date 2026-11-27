@@ -11,7 +11,7 @@ import { languageForPath } from './languages';
 import { NavigationHistory } from './history';
 import { searchTargets, sourcePreview, uniqueTargets } from './candidates';
 import { describeTarget, describeVirtualTarget } from './target-source';
-import { errorMessage, type DocumentContext, type LocationSnapshot, type NavigationKind, type Range, type Settings, type Target, type Workspace } from './types';
+import { errorMessage, SESSION_LOST, type DocumentContext, type LocationSnapshot, type NavigationKind, type Range, type Settings, type Target, type Workspace } from './types';
 import { registerReview } from './review-worker';
 
 type Session = { context: DocumentContext; text: string; lastUsed: number };
@@ -27,7 +27,17 @@ function source(input: unknown): string {
   return input;
 }
 
-export default function activate(orca: OrcaWorkerApi): void {
+/** Same API, but a handler that throws leaves a line in the plugin log (the editor only shows the message briefly). */
+function withLoggedHandlers(host: OrcaWorkerApi): OrcaWorkerApi {
+  const handle = (name: string, handler: (input: unknown, caller: PanelRequestContext) => unknown) => host.panels.handle(name as never, (async (input: unknown, caller: PanelRequestContext) => {
+    try { return await handler(input, caller); }
+    catch (error) { host.log(`${name} falló: ${errorMessage(error)}`); throw error; }
+  }) as never);
+  return { ...host, panels: { handle: handle as unknown as OrcaWorkerApi['panels']['handle'], post: host.panels.post.bind(host.panels) as OrcaWorkerApi['panels']['post'] } };
+}
+
+export default function activate(host: OrcaWorkerApi): void {
+  const orca = withLoggedHandlers(host);
   // Names only, never values: the worker may run with a reduced environment and this is the quickest way to know which.
   orca.log(`entorno del worker: ${Object.keys(process.env).sort().join(',')} | ejecutable: ${process.execPath} | cwd: ${process.cwd()}`);
   const sessions = new Map<string, Session>();
@@ -84,7 +94,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   function sessionFor(context: PanelRequestContext): Session {
     const session = sessions.get(context.panel.id);
-    if (!session) throw new Error('Primero identificá el archivo actual o tocá Reconectar');
+    if (!session) throw new Error(SESSION_LOST);
     session.lastUsed = Date.now();
     return session;
   }
@@ -289,6 +299,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { opened: true };
   });
 
+  // Orca stops a worker that gets no requests for a few minutes, and the Java server dies with it. Open editors ping while they live.
+  orca.panels.handle('keepalive', () => ({ ok: true }));
   orca.panels.handle('history-state', (_input, caller) => historyFor(sessionFor(caller)).state);
   orca.panels.handle('history', async (input, caller) => {
     const data = object(input);

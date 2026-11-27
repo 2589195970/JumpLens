@@ -9,7 +9,7 @@ import { semanticHighlighting } from './semantic';
 import type { SemanticSpan } from '../src/semantic';
 import { TargetPicker, type PickerItem } from './picker';
 import { targetKey } from '../src/candidates';
-import { errorMessage, type NavigationKind, type Range, type SourcePreview, type Target, type Viewport } from '../src/types';
+import { errorMessage, SESSION_LOST, type NavigationKind, type Range, type SourcePreview, type Target, type Viewport } from '../src/types';
 
 const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 for (const target of Array.from(document.querySelectorAll<HTMLElement>('[data-icon]'))) target.prepend(icon(target.dataset.icon as IconName));
@@ -48,7 +48,15 @@ function status(message: string, error = false): void {
   element('status').classList.toggle('error', error);
 }
 async function request<T>(name: string, input: unknown = {}, signal?: AbortSignal): Promise<T> {
-  return await orca.plugin.request(name, input as never, { timeoutMs: 120_000, signal }) as T;
+  try { return await orca.plugin.request(name, input as never, { timeoutMs: 120_000, signal }) as T; }
+  catch (error) {
+    // Orca restarted the worker (idle stop): bind this editor again and retry once.
+    if (name === 'attach' || name === 'detach' || !errorMessage(error).includes(SESSION_LOST)) throw error;
+    status(SESSION_LOST);
+    await connect();
+    if (!connected) throw error;
+    return await orca.plugin.request(name, input as never, { timeoutMs: 120_000, signal }) as T;
+  }
 }
 function enabled(): void {
   for (const button of buttons) button.disabled = !connected || busy;
@@ -318,5 +326,7 @@ element('reconnect').addEventListener('click', () => {
 orca.plugin.on('progress', (data) => { const message = (data as { message?: string }).message; if (message && !busy) status(message); });
 orca.plugin.on('reveal', (data) => { const value = data as { uri: string; range: Range; viewport?: Viewport; navigationId?: number }; if (value.uri === uri) { reveal(value.range, view, value.viewport, () => { void request('reveal-done', { uri: value.uri, navigationId: value.navigationId }).catch(() => {}); }); void updateHistory(); } });
 orca.plugin.on('history', () => { void updateHistory().catch(() => {}); });
-window.addEventListener('pagehide', () => { activeRequest?.abort(); if (synchronize) clearTimeout(synchronize); void request('detach').catch(() => {}); doc.dispose(); });
+// Keeps the worker (and the Java server it owns) alive while this editor is open.
+const keepalive = setInterval(() => { void orca.plugin.request('keepalive', {} as never, { timeoutMs: 30_000 }).catch(() => {}); }, 90_000);
+window.addEventListener('pagehide', () => { clearInterval(keepalive); activeRequest?.abort(); if (synchronize) clearTimeout(synchronize); void request('detach').catch(() => {}); doc.dispose(); });
 void connect();

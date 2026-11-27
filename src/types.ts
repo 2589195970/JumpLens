@@ -10,6 +10,9 @@ export type Progress = (message: string) => void;
 export type Settings = { javaHome?: string; projectJavaHome?: string; languageServerHome?: string; extraEnv?: string };
 export type DocumentContext = { uri: string; path: string; root: string; workspace: Workspace };
 
+/** Orca stops idle workers; after a restart the worker knows no editor, and the editor reconnects when it sees this message. */
+export const SESSION_LOST = 'Se perdió la conexión con el servicio (se reinició); volviendo a conectar…';
+
 export function errorMessage(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   // Failed child processes (execFile) carry why they ended; "Command failed: …" alone hides a timeout or a crash.

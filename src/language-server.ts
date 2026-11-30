@@ -24,6 +24,8 @@ export class LanguageServer {
   private stderr = '';
   private stopped = false;
   private serviceReady = false;
+  /** When JDT LS last reported progress (importing, building, indexing). Right after an abrupt stop it recompiles everything and answers "nothing" meanwhile. */
+  private lastActivity = 0;
   private semanticLegend?: TokenLegend;
 
   constructor(readonly root: string, private runtime: Runtime, private progress: Progress, private log: Progress = () => {}, private tuning: JdtTuning = {}) {}
@@ -76,10 +78,11 @@ export class LanguageServer {
       else this.progress(status.message || 'Analizando el proyecto Java…');
     });
     connection.onNotification('$/progress', (params: { value?: { title?: string; message?: string; kind?: string } }) => {
+      this.lastActivity = Date.now();
       const message = params.value?.message ?? params.value?.title;
       if (message) this.progress(message);
     });
-    connection.onNotification('language/progressReport', (params: { task?: string; subTask?: string }) => { if (params.subTask || params.task) this.progress(params.subTask || params.task!); });
+    connection.onNotification('language/progressReport', (params: { task?: string; subTask?: string }) => { this.lastActivity = Date.now(); if (params.subTask || params.task) this.progress(params.subTask || params.task!); });
     connection.listen();
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), 120_000);
@@ -157,7 +160,21 @@ export class LanguageServer {
       if (signal?.aborted) throw new Error('Solicitud cancelada');
       targets = normalizeLocations(await this.request(`textDocument/${kind}`, params, signal));
     }
+    // Still compiling or indexing: an empty answer now would be wrong, so wait for it to settle (at most 90 s) and ask once more.
+    if (!targets.length && this.busy()) {
+      this.progress('El proyecto se está recompilando; espero a que termine para resolver…');
+      await this.untilQuiet(signal, 90_000);
+      if (signal?.aborted) throw new Error('Solicitud cancelada');
+      targets = normalizeLocations(await this.request(`textDocument/${kind}`, params, signal));
+    }
     return targets;
+  }
+
+  private busy(): boolean { return Date.now() - this.lastActivity < 3000; }
+
+  private async untilQuiet(signal: AbortSignal | undefined, maxMs: number): Promise<void> {
+    const deadline = Date.now() + maxMs;
+    while (this.busy() && !this.stopped && !signal?.aborted && Date.now() < deadline) await new Promise<void>((resolve) => { const timer = setTimeout(resolve, 500); timer.unref(); });
   }
 
   async virtualText(uri: string, signal?: AbortSignal): Promise<string> {

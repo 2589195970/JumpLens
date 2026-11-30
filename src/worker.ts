@@ -152,7 +152,9 @@ export default function activate(host: OrcaWorkerApi): void {
     let opened = false;
     if (hostId) {
       // The tab is positioned by the 'reveal' below (editor.open takes no line), so the API is enough.
-      opened = await orca.host.call('editor.open', { workspaceId: hostId, path: file }).then(() => true, (error) => { orca.log(`editor.open falló, se usa la CLI: ${errorMessage(error)}`); return false; });
+      // The API wants a path relative to the workspace, with forward slashes.
+      const relative = path.relative(session.context.workspace.root, file).split(path.sep).join('/');
+      opened = await orca.host.call('editor.open', { workspaceId: hostId, path: relative }).then(() => true, (error) => { orca.log(`editor.open falló, se usa la CLI: ${errorMessage(error)}`); return false; });
     }
     if (!opened) await run(CLI, ['file', 'open', file, '--line', String(target.range.start.line + 1), '--column', String(target.range.start.character + 1), '--worktree', session.context.workspace.selector, '--focus', '--json'], { timeout: 12_000, env: CLI_ENV });
     for (const [panel, other] of sessions) {

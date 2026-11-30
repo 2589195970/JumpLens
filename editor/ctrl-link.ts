@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField } from '@codemirror/state';
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 
 /**
@@ -23,7 +23,11 @@ const links = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field)
 });
 
-export function ctrlLink(resolves: (from: number, signal: AbortSignal) => Promise<boolean>) {
+/**
+ * `known` answers instantly from data the editor already has (true/false), or returns undefined when it has none;
+ * only then is `resolves` (a round trip to the language server) used.
+ */
+export function ctrlLink(resolves: (from: number, signal: AbortSignal) => Promise<boolean>, known?: (state: EditorState, from: number, to: number) => boolean | undefined) {
   return [links, ViewPlugin.fromClass(class {
     held = false;
     x = 0;
@@ -60,9 +64,11 @@ export function ctrlLink(resolves: (from: number, signal: AbortSignal) => Promis
       const span = { from: word.from, to: word.to };
       if (this.shown?.from === span.from || this.probing?.from === span.from) return;
       this.clear();
+      const instant = known?.(this.view.state, span.from, span.to);
+      if (instant !== undefined) { if (instant) this.show(span); return; }
       const key = `${span.from}`;
-      const known = this.cache.get(key);
-      if (known !== undefined) { if (known) this.show(span); return; }
+      const cached = this.cache.get(key);
+      if (cached !== undefined) { if (cached) this.show(span); return; }
       this.probing = span;
       this.timer = setTimeout(() => {
         const controller = this.pending = new AbortController();

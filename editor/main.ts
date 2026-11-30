@@ -5,7 +5,7 @@ import { languageName, type CodeLanguage } from '../src/languages';
 import { icon, type IconName } from './icons';
 import { start } from './sync';
 import { setupPalette } from './palette';
-import { semanticHighlighting } from './semantic';
+import { linkableAt, semanticHighlighting } from './semantic';
 import { ctrlLink } from './ctrl-link';
 import type { SemanticSpan } from '../src/semantic';
 import { TargetPicker, type PickerItem } from './picker';
@@ -114,7 +114,7 @@ function createState(text: string): EditorState {
     doc: text,
     extensions: [languageMode.of(codeEditor(language)), semanticMode.of([]), theme, editMode.of(EditorState.readOnly.of(doc.readOnly)),
       EditorView.contentAttributes.of({ 'aria-label': 'Código', spellcheck: 'false' }),
-      ctrlLink((from, signal) => request<{ ok: boolean }>('probe', { position: position(from) }, signal).then((result) => result.ok)),
+      ctrlLink((from, signal) => request<{ ok: boolean }>('probe', { position: position(from) }, signal).then((result) => result.ok), linkableAt),
       Prec.highest(keymap.of([
         { key: 'Mod-b', run: () => { void navigate('definition'); return true; } },
         { key: 'F12', run: () => { void navigate('definition'); return true; } },

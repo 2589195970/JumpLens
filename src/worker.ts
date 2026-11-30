@@ -44,7 +44,7 @@ export default function activate(host: OrcaWorkerApi): void {
   orca.log(`entorno del worker: ${Object.keys(process.env).sort().join(',')} | ejecutable: ${process.execPath} | cwd: ${process.cwd()}`);
   const sessions = new Map<string, Session>();
   const servers = new Map<string, ServerEntry>();
-  const pending = new Map<string, LocationSnapshot & { navigationId: number }>();
+  const pending = new Map<string, LocationSnapshot & { navigationId: number; at: number }>();
   let navigationId = 0;
   const permitted = new Map<string, Set<string>>();
   const histories = new Map<string, NavigationHistory>();
@@ -121,6 +121,19 @@ export default function activate(host: OrcaWorkerApi): void {
     return { uri: session.context.uri, range: value as unknown as Range, label: path.basename(session.context.path), ...(scroll ? { viewport: scroll } : {}) };
   }
 
+  /** The file of a jump opened within the last 15 s whose content equals `text` (a new tab binding to it), if any. */
+  async function expectedDestination(workspace: Workspace, text: string): Promise<string | undefined> {
+    const wanted = text.replace(/\r\n/g, '\n');
+    for (const [uri, jump] of [...pending].reverse().slice(0, 5)) {
+      if (Date.now() - jump.at > 15_000) break;
+      try {
+        const file = await realpath(fileURLToPath(uri));
+        if (inside(workspace.root, file) && (await readFile(file, 'utf8')).replace(/\r\n/g, '\n') === wanted) return file;
+      } catch { /* gone or unreadable: fall back to the scan */ }
+    }
+    return undefined;
+  }
+
   /** Remembers where the jump started (for Back/Forward) and tells every editor of this workspace. */
   function recordJump(session: Session, origin: LocationSnapshot): void {
     historyFor(session).record(origin);
@@ -132,7 +145,7 @@ export default function activate(host: OrcaWorkerApi): void {
   async function openFile(session: Session, target: LocationSnapshot): Promise<void> {
     const file = await realpath(fileURLToPath(target.uri));
     if (!inside(session.context.workspace.root, file)) throw new Error('El archivo de destino no está en el workspace actual');
-    const destination = { ...target, navigationId: ++navigationId };
+    const destination = { ...target, navigationId: ++navigationId, at: Date.now() };
     pending.set(target.uri, destination);
     while (pending.size > 100) pending.delete(pending.keys().next().value!);
     const hostId = session.context.workspace.hostWorkspaceId;
@@ -160,8 +173,10 @@ export default function activate(host: OrcaWorkerApi): void {
     const viaApi = await hostActiveWorkspace(orca.host, (message) => orca.log(message)).catch((error) => { orca.log(`API de Orca no disponible, se usa la CLI: ${errorMessage(error)}`); return undefined; });
     const workspace = viaApi ?? await activeWorkspace().catch((error) => { orca.log(`attach workspace failed: ${errorMessage(error)}`); throw error; });
     lap(`workspace (${viaApi ? 'API' : 'CLI'})`);
-    const candidates = await matchDocument(workspace.root, text, data.readOnly === true).catch((error) => { orca.log(`attach match failed: ${errorMessage(error)}`); throw error; });
-    lap(`candidates=${candidates.length}`);
+    // A tab we just opened ourselves for a jump: its file is known, so skip scanning the whole workspace (verified by content).
+    const expected = typeof data.path === 'string' ? undefined : await expectedDestination(workspace, text);
+    const candidates = expected ? [expected] : await matchDocument(workspace.root, text, data.readOnly === true).catch((error) => { orca.log(`attach match failed: ${errorMessage(error)}`); throw error; });
+    lap(`candidates=${candidates.length}${expected ? ' (destino esperado)' : ''}`);
     if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('Se cambió de archivo; se canceló la identificación anterior');
     sourceChoices.set(caller.panel.id, { workspace, candidates });
     const chosen = typeof data.path === 'string' ? data.path : candidates.length === 1 ? candidates[0] : undefined;

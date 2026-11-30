@@ -1,4 +1,4 @@
-import { StateEffect, StateField } from '@codemirror/state';
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { SemanticSpan } from '../src/semantic';
 
@@ -15,6 +15,22 @@ const symbols = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field)
 });
+
+const LINKABLE = new Set(['type', 'method', 'field', 'parameter', 'variable', 'constant', 'annotation']);
+/**
+ * Is the text between `from` and `to` a symbol the language server already classified (class, method, field, variable…)?
+ * `undefined` means this document has no semantic data yet (or it was just edited), so the caller has to ask the server.
+ */
+export function linkableAt(state: EditorState, from: number, to: number): boolean | undefined {
+  const set = state.field(symbols, false);
+  if (!set || set.size === 0) return undefined;
+  let found = false;
+  set.between(from, to, (_from, _to, value) => {
+    const kind = /symbol-(\w+)/.exec(String(value.spec.class))?.[1];
+    if (kind && LINKABLE.has(kind)) { found = true; return false; }
+  });
+  return found;
+}
 
 export function semanticHighlighting(load: (text: string, signal: AbortSignal) => Promise<SemanticSpan[]>) {
   return [symbols, ViewPlugin.fromClass(class {

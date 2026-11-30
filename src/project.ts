@@ -3,6 +3,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { run, withProfile } from './runtime';
+import { isLibrarySource } from './library-source';
 import type { DocumentContext, Workspace } from './types';
 import { languageForPath, sourceExtensions } from './languages';
 
@@ -99,6 +100,7 @@ export async function matchDocument(root: string, text: string, exactOnly = fals
     const source = await readFile(canonical, 'utf8').catch(() => null);
     if (source === null) continue;
     if (source.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n')) exact.push(canonical);
+    else if (isLibrarySource(canonical)) continue; // copies of library classes only match themselves
     else if (java && identity.names.length && canonical.endsWith('.java')) {
       const other = sourceIdentity(source);
       if (other.packageName === identity.packageName && other.names.some((name) => identity.names.includes(name))) semantic.push(canonical);

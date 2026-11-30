@@ -204,12 +204,15 @@ async function connect(chosenPath?: string): Promise<void> {
     displayedUri = uri;
     view.dispatch({ effects: languageMode.reconfigure(codeEditor(language)) });
     view.dispatch({ effects: semanticMode.reconfigure(language === 'java' ? semanticHighlighting((text, signal) => request<SemanticSpan[]>('semantic', { text }, signal)) : []) });
-    element('language-name').textContent = languageName(language);
+    // Copies of JDK/library classes (written by the plugin under .orcaj/sources) are never editable.
+    const librarySource = /[\\/]\.orcaj[\\/]sources[\\/]/.test(result.path);
+    view.dispatch({ effects: editMode.reconfigure(EditorState.readOnly.of(doc.readOnly || librarySource)) });
+    element('language-name').textContent = librarySource ? `${languageName(language)} · solo lectura` : languageName(language);
     connected = true;
     enabled();
     element('path').textContent = `\u200e${result.path}`;
     element('path').title = result.path;
-    status(`${languageName(language)} · Conectado`);
+    status(`${languageName(language)} · ${librarySource ? 'Fuente de biblioteca, solo lectura' : 'Conectado'}`);
     if (result.selection) reveal(result.selection, view, result.viewport, () => { void request('reveal-done', { uri: result.uri, navigationId: result.navigationId }).catch(() => {}); });
     await updateHistory();
   } catch (error) { if (version === bindingVersion) status(errorMessage(error), true); }

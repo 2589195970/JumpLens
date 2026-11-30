@@ -10,7 +10,8 @@ const scopes = {
   parameter: ['variable.parameter'], variable: ['variable'], constant: ['variable.other.constant', 'constant.other'],
   annotation: ['storage.type.annotation', 'entity.name.type.annotation', 'punctuation.definition.annotation'], comment: ['comment']
 } as const;
-for (const [name, palette] of Object.entries(palettes)) {
+// Orca theme files need literal colors; the "orca" palette is made of CSS variables for the editor frames only.
+for (const [name, palette] of Object.entries(palettes).filter(([name]) => name !== 'orca')) {
   const tokenColors = Object.entries(scopes).map(([kind, scope]) => ({ scope, settings: { foreground: palette[kind as keyof typeof scopes] } }));
   await writeFile(`themes/${name}.json`, JSON.stringify({ schemaVersion: 1, base: 'dark', tokens: { '--background': palette.background, '--editor-surface': palette.background, '--foreground': palette.foreground }, tokenColors }, null, 2) + '\n');
 }

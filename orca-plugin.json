@@ -81,12 +81,14 @@
         "title": "Paleta de colores del código",
         "description": "Colores de símbolos usados en el código fuente, las vistas previas de candidatos y el lector de commits. Para el diff nativo de Git, elegí el tema de editor OrcaJ del mismo nombre en Apariencia.",
         "type": "string",
-        "default": "onedark",
+        "default": "orca",
         "enum": [
+          "orca",
           "onedark",
           "idea"
         ],
         "enumLabels": [
+          "Orca (sigue el tema)",
           "One Dark",
           "IDEA Dark"
         ]

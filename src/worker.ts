@@ -13,6 +13,7 @@ import { searchTargets, sourcePreview, uniqueTargets } from './candidates';
 import { describeTarget, describeVirtualTarget } from './target-source';
 import { errorMessage, SESSION_LOST, type DocumentContext, type LocationSnapshot, type NavigationKind, type Range, type Settings, type Target, type Workspace } from './types';
 import { registerReview } from './review-worker';
+import { excludeFromGit, isLibrarySource, librarySourcePath, writeLibrarySource } from './library-source';
 
 type Session = { context: DocumentContext; text: string; lastUsed: number };
 type ServerEntry = { server: NavigationServer; lastUsed: number };
@@ -119,6 +120,14 @@ export default function activate(host: OrcaWorkerApi): void {
     return { uri: session.context.uri, range: value as unknown as Range, label: path.basename(session.context.path), ...(scroll ? { viewport: scroll } : {}) };
   }
 
+  /** Remembers where the jump started (for Back/Forward) and tells every editor of this workspace. */
+  function recordJump(session: Session, origin: LocationSnapshot): void {
+    historyFor(session).record(origin);
+    for (const [panel, other] of sessions) {
+      if (other.context.workspace.selector === session.context.workspace.selector) orca.panels.post('history', historyFor(session).state, { panel });
+    }
+  }
+
   async function openFile(session: Session, target: LocationSnapshot): Promise<void> {
     const file = await realpath(fileURLToPath(target.uri));
     if (!inside(session.context.workspace.root, file)) throw new Error('El archivo de destino no está en el workspace actual');
@@ -209,7 +218,7 @@ export default function activate(host: OrcaWorkerApi): void {
     const session = sessionFor(caller);
     const query = object(input).query;
     if (typeof query !== 'string' || query.length > 300) throw new Error('Criterio de búsqueda de archivos no válido');
-    const files = await sourceFiles(session.context.workspace.root);
+    const files = (await sourceFiles(session.context.workspace.root)).filter((file) => !isLibrarySource(file));
     const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
     const targets = searchTargets(files.map((file) => ({ uri: pathToFileURL(file).href, label: path.relative(session.context.workspace.root, file), symbol: path.basename(file), range })), query);
     const shown = targets.slice(0, 100);
@@ -279,23 +288,30 @@ export default function activate(host: OrcaWorkerApi): void {
     const range = object(target.range);
     const start = object(range.start);
     if (!Number.isInteger(start.line) || !Number.isInteger(start.character) || Number(start.line) < 0 || Number(start.character) < 0) throw new Error('Posición de destino no válida');
-    if (target.uri.startsWith('jdt:')) {
-      const text = await (await serverFor(session)).virtualText(target.uri, caller.signal);
-      return { virtual: true, text, uri: target.uri, range: target.range, label: target.label };
-    }
+    // Library and JDK classes: write their source inside the workspace and open it as a real read-only tab; the overlay is the fallback.
+    const asLibraryTab = async (text: string): Promise<{ virtual?: boolean; opened?: boolean; text?: string; uri?: string; range?: Range; label?: string }> => {
+      try {
+        const origin = originOf(session, data.origin, data.originViewport);
+        const copy = librarySourcePath(session.context.workspace.root, target.uri);
+        await writeLibrarySource(copy, text);
+        await excludeFromGit(session.context.workspace.root);
+        await openFile(session, { ...target, uri: pathToFileURL(copy).href });
+        orca.log(`Fuente de biblioteca abierta: ${copy}:${target.range.start.line + 1}`);
+        recordJump(session, origin);
+        return { opened: true };
+      } catch (error) {
+        orca.log(`No se pudo abrir la fuente como pestaña, se muestra en el panel: ${errorMessage(error)}`);
+        return { virtual: true, text, uri: target.uri, range: target.range, label: target.label };
+      }
+    };
+    if (target.uri.startsWith('jdt:')) return asLibraryTab(await (await serverFor(session)).virtualText(target.uri, caller.signal));
     if (!target.uri.startsWith('file:')) throw new Error('El tipo de documento de destino actual no es compatible');
     const file = await realpath(fileURLToPath(target.uri));
-    if (!inside(session.context.workspace.root, file)) {
-      // Sources outside the workspace are read-only, never saved through the current tab.
-      return { virtual: true, text: await readFile(file, 'utf8'), uri: target.uri, range: target.range, label: target.label };
-    }
+    if (!inside(session.context.workspace.root, file)) return asLibraryTab(await readFile(file, 'utf8'));
     const origin = originOf(session, data.origin, data.originViewport);
     await openFile(session, target);
     orca.log(`Java abierto: ${file}:${target.range.start.line + 1}`);
-    historyFor(session).record(origin);
-    for (const [panel, other] of sessions) {
-      if (other.context.workspace.selector === session.context.workspace.selector) orca.panels.post('history', historyFor(session).state, { panel });
-    }
+    recordJump(session, origin);
     return { opened: true };
   });
 

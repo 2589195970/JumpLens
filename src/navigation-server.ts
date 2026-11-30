@@ -3,6 +3,8 @@ import type { SemanticSpan } from './semantic';
 
 export interface NavigationServer {
   readonly healthy: boolean;
+  /** True once the project analysis is done, so a quick query is answered without waiting. */
+  readonly analysisReady: boolean;
   sync(uri: string, text: string): Promise<void>;
   navigate(uri: string, text: string, position: Position, kind: NavigationKind, signal?: AbortSignal): Promise<Target[]>;
   virtualText(uri: string, signal?: AbortSignal): Promise<string>;

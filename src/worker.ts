@@ -247,6 +247,7 @@ export default function activate(host: OrcaWorkerApi): void {
   const disposeReview = registerReview(orca, (context, text) => serverFor({ context, text, lastUsed: Date.now() }));
 
   orca.panels.handle('navigate', async (input, caller) => {
+    const navigationStarted = Date.now();
     const data = object(input);
     const session = sessionFor(caller);
     const text = source(data.text);
@@ -266,7 +267,7 @@ export default function activate(host: OrcaWorkerApi): void {
       targets = uniqueTargets(await server.navigate(session.context.uri, text, point, 'references', caller.signal));
     }
     if (sessions.get(caller.panel.id) !== session) throw new Error('Se cambió de archivo; se canceló la consulta de navegación anterior');
-    orca.log(`Java ${kind}: ${session.context.path}:${Number(position.line) + 1}:${Number(position.character) + 1} -> ${targets.length} resultados`);
+    orca.log(`Java ${kind}: ${session.context.path}:${Number(position.line) + 1}:${Number(position.character) + 1} -> ${targets.length} resultados (${Date.now() - navigationStarted} ms)`);
     const allowed = permitted.get(caller.panel.id)!;
     const texts = new Map<string, string>();
     for (let index = 0; index < targets.length; index++) {
@@ -281,6 +282,7 @@ export default function activate(host: OrcaWorkerApi): void {
   });
 
   orca.panels.handle('open', async (input, caller) => {
+    const openStarted = Date.now();
     const data = object(input);
     const session = sessionFor(caller);
     const target = data as unknown as Target;
@@ -296,7 +298,7 @@ export default function activate(host: OrcaWorkerApi): void {
         await writeLibrarySource(session.context.workspace.root, copy, text);
         await excludeFromGit(session.context.workspace.root);
         await openFile(session, { ...target, uri: pathToFileURL(copy).href });
-        orca.log(`Fuente de biblioteca abierta: ${copy}:${target.range.start.line + 1}`);
+        orca.log(`Fuente de biblioteca abierta: ${copy}:${target.range.start.line + 1} (${Date.now() - openStarted} ms)`);
         recordJump(session, origin);
         return { opened: true };
       } catch (error) {
@@ -310,13 +312,23 @@ export default function activate(host: OrcaWorkerApi): void {
     if (!inside(session.context.workspace.root, file)) return asLibraryTab(await readFile(file, 'utf8'));
     const origin = originOf(session, data.origin, data.originViewport);
     await openFile(session, target);
-    orca.log(`Java abierto: ${file}:${target.range.start.line + 1}`);
+    orca.log(`Java abierto: ${file}:${target.range.start.line + 1} (${Date.now() - openStarted} ms)`);
     recordJump(session, origin);
     return { opened: true };
   });
 
   // Orca stops a worker that gets no requests for a few minutes, and the Java server dies with it. Open editors ping while they live.
   orca.panels.handle('keepalive', () => ({ ok: true }));
+  // Ctrl+hover underline: does this position resolve to something? Never starts a server and never waits for the import.
+  orca.panels.handle('probe', async (input, caller) => {
+    const session = sessionFor(caller);
+    const position = object(object(input).position);
+    if (!Number.isInteger(position.line) || !Number.isInteger(position.character) || Number(position.line) < 0 || Number(position.character) < 0) throw new Error('Posición no válida');
+    const server = servers.get(serverKey(session.context))?.server;
+    if (!server?.analysisReady) return { ok: false };
+    const targets = await server.navigate(session.context.uri, session.text, { line: Number(position.line), character: Number(position.character) }, 'definition', caller.signal);
+    return { ok: targets.length > 0 };
+  });
   orca.panels.handle('history-state', (_input, caller) => historyFor(sessionFor(caller)).state);
   orca.panels.handle('history', async (input, caller) => {
     const data = object(input);

@@ -17,6 +17,7 @@ export class WebLanguageServer implements NavigationServer {
   private child?: ChildProcessWithoutNullStreams;
   private ready?: Promise<void>;
   private stopped = false;
+  private launched = false;
   private documents = new Map<string, { text: string; version: number }>();
   private queue = Promise.resolve();
   private watcher?: FSWatcher;
@@ -72,6 +73,7 @@ export class WebLanguageServer implements NavigationServer {
         });
         this.watcher.on('error', (error) => this.log(error.message));
       } catch (error) { this.log(`La vigilancia de archivos no está disponible: ${error}`); }
+      this.launched = true;
       this.progress('Vue / TypeScript · Análisis listo');
     } catch (error) { this.dispose(); throw new Error(`No se pudo iniciar el servicio de análisis de Vue / TS: ${error}`); }
   }
@@ -117,6 +119,7 @@ export class WebLanguageServer implements NavigationServer {
     if (this.documents.delete(uri) && !this.stopped) await this.connection?.sendNotification('textDocument/didClose', { textDocument: { uri } });
   }
   get healthy(): boolean { return !this.stopped; }
+  get analysisReady(): boolean { return this.launched && !this.stopped; }
   dispose(): void {
     this.stopped = true;
     this.watcher?.close();

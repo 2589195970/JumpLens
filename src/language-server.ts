@@ -18,6 +18,7 @@ export class LanguageServer {
   private resolveInitialized?: () => void;
   private stderr = '';
   private stopped = false;
+  private serviceReady = false;
   private semanticLegend?: TokenLegend;
 
   constructor(readonly root: string, private runtime: Runtime, private progress: Progress, private log: Progress = () => {}) {}
@@ -66,7 +67,7 @@ export class LanguageServer {
     connection.onNotification('window/showMessage', (params: { message: string }) => this.progress(params.message));
     this.initialization = new Promise((resolve) => { this.resolveInitialized = resolve; });
     connection.onNotification('language/status', (status: { type: string; message: string }) => {
-      if (status.type === 'ServiceReady') { this.resolveInitialized?.(); this.progress('Análisis de Java listo'); }
+      if (status.type === 'ServiceReady') { this.serviceReady = true; this.resolveInitialized?.(); this.progress('Análisis de Java listo'); }
       else this.progress(status.message || 'Analizando el proyecto Java…');
     });
     connection.onNotification('$/progress', (params: { value?: { title?: string; message?: string; kind?: string } }) => {
@@ -186,6 +187,7 @@ export class LanguageServer {
   }
 
   get healthy(): boolean { return !this.stopped; }
+  get analysisReady(): boolean { return this.serviceReady && !this.stopped; }
 
   dispose(): void {
     this.stopped = true;

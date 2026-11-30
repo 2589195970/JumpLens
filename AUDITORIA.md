@@ -189,7 +189,7 @@ Comparación recomendada en la Fase 2: `git status`/`git diff --stat` sobre `dis
 | H-01, H-02 (código del proyecto abierto) | **Pendiente.** Requiere compuerta de confianza; usar solo con repos propios. |
 | H-03 hash de JDT LS | **Corregido**: SHA-256 fijado en `src/runtime.ts` (verificado contra el archivo real de Eclipse). |
 | H-04 Adoptium | **Corregido**: build `jdk-25.0.5.1+2` fijado por plataforma con hash; ya no se consulta `api.adoptium.net`. Hash de Windows contrastado con el publicado por GitHub y con el archivo real. |
-| H-05 permisos | **Corregido**: el manifiesto solo declara `settings:own` (`orca plugin inspect` válido; `newFiles` se mantiene). |
+| H-05 permisos | **Corregido y luego revertido a propósito.** Se quitaron `workspace:read`/`workspace:write` por no usarse. Después se volvieron a declarar porque ahora **sí se usan**: `workspace.readContext`/`workspace.list` (identificar el workspace en foco) y `editor.open` (abrir pestañas) reemplazan llamadas a la CLI de Orca, que cuestan ~1 s cada una (attach: 1.473 ms → 208 ms). La CLI queda como respaldo si la API falla. El worker ya es `trusted-worker`, así que el cambio es de consentimiento, no de poder real. |
 | H-06 entorno de JDT LS | **Corregido**: lista de variables permitidas (`childEnv`); el resto se pasa solo si se nombra en el setting `extraEnv`. También aplica al servidor Vue. |
 | H-07 lectura de archivos del LS | Pendiente. |
 | H-08 dependencia `git+ssh` | Verificado: `npm ci --ignore-scripts` la resuelve sin SSH. Sin cambios. |

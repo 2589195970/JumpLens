@@ -14,6 +14,7 @@ import { describeTarget, describeVirtualTarget } from './target-source';
 import { errorMessage, SESSION_LOST, type DocumentContext, type LocationSnapshot, type NavigationKind, type Range, type Settings, type Target, type Workspace } from './types';
 import { registerReview } from './review-worker';
 import { excludeFromGit, isLibrarySource, librarySourcePath, writeLibrarySource } from './library-source';
+import { hostActiveWorkspace } from './host-workspace';
 
 type Session = { context: DocumentContext; text: string; lastUsed: number };
 type ServerEntry = { server: NavigationServer; lastUsed: number };
@@ -134,7 +135,13 @@ export default function activate(host: OrcaWorkerApi): void {
     const destination = { ...target, navigationId: ++navigationId };
     pending.set(target.uri, destination);
     while (pending.size > 100) pending.delete(pending.keys().next().value!);
-    await run(CLI, ['file', 'open', file, '--line', String(target.range.start.line + 1), '--column', String(target.range.start.character + 1), '--worktree', session.context.workspace.selector, '--focus', '--json'], { timeout: 12_000, env: CLI_ENV });
+    const hostId = session.context.workspace.hostWorkspaceId;
+    let opened = false;
+    if (hostId) {
+      // The tab is positioned by the 'reveal' below (editor.open takes no line), so the API is enough.
+      opened = await orca.host.call('editor.open', { workspaceId: hostId, path: file }).then(() => true, (error) => { orca.log(`editor.open falló, se usa la CLI: ${errorMessage(error)}`); return false; });
+    }
+    if (!opened) await run(CLI, ['file', 'open', file, '--line', String(target.range.start.line + 1), '--column', String(target.range.start.character + 1), '--worktree', session.context.workspace.selector, '--focus', '--json'], { timeout: 12_000, env: CLI_ENV });
     for (const [panel, other] of sessions) {
       if (other.context.uri === target.uri) orca.panels.post('reveal', { uri: target.uri, range: target.range, navigationId: destination.navigationId, ...(target.viewport ? { viewport: target.viewport } : {}) }, { panel });
     }
@@ -149,8 +156,10 @@ export default function activate(host: OrcaWorkerApi): void {
     const started = Date.now();
     const lap = (stage: string) => orca.log(`attach ${stage}: ${Date.now() - started} ms`);
     lap('start');
-    const workspace = await activeWorkspace().catch((error) => { orca.log(`attach workspace failed: ${errorMessage(error)}`); throw error; });
-    lap('workspace');
+    // In-process API first (milliseconds); the CLI (about a second per call) when the API is unavailable or ambiguous.
+    const viaApi = await hostActiveWorkspace(orca.host, (message) => orca.log(message)).catch((error) => { orca.log(`API de Orca no disponible, se usa la CLI: ${errorMessage(error)}`); return undefined; });
+    const workspace = viaApi ?? await activeWorkspace().catch((error) => { orca.log(`attach workspace failed: ${errorMessage(error)}`); throw error; });
+    lap(`workspace (${viaApi ? 'API' : 'CLI'})`);
     const candidates = await matchDocument(workspace.root, text, data.readOnly === true).catch((error) => { orca.log(`attach match failed: ${errorMessage(error)}`); throw error; });
     lap(`candidates=${candidates.length}`);
     if (attachVersions.get(caller.panel.id) !== attachVersion) throw new Error('Se cambió de archivo; se canceló la identificación anterior');

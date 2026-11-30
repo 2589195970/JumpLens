@@ -1,29 +1,29 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OrcaJ Lector de commits</title>
+  <title>OrcaJ Commit Review</title>
   <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./palette.css"><link rel="stylesheet" href="./review.css">
 </head>
 <body class="review-page">
   <header class="review-toolbar">
-    <strong>Lector de commits</strong>
-    <select id="repository" aria-label="Repositorio Git"></select>
-    <form id="revision-form"><input id="revision" value="HEAD" list="commits" aria-label="Hash o referencia del commit" placeholder="Hash o referencia del commit"><datalist id="commits"></datalist><button type="submit">Ver commit</button></form>
-    <select id="syntax-palette" aria-label="Paleta de colores del código"></select>
+    <strong>Commit Review</strong>
+    <select id="repository" aria-label="Git repository"></select>
+    <form id="revision-form"><input id="revision" value="HEAD" list="commits" aria-label="Commit hash or ref" placeholder="Commit hash or ref"><datalist id="commits"></datalist><button type="submit">View commit</button></form>
+    <select id="syntax-palette" aria-label="Code color palette"></select>
   </header>
-  <div class="review-summary"><span id="summary">Leyendo el workspace…</span><span class="readonly-label">Solo lectura</span></div>
+  <div class="review-summary"><span id="summary">Reading workspace…</span><span class="readonly-label">Read-only</span></div>
   <main class="review-layout">
-    <aside class="review-files" aria-label="Archivos de este commit"><div id="file-count">Archivos</div><div id="files"></div></aside>
-    <section class="review-content" aria-label="Diferencias del commit">
-      <div class="revision-labels"><span id="before-label">Commit padre</span><span id="after-label">Este commit</span></div>
+    <aside class="review-files" aria-label="Files in this commit"><div id="file-count">Files</div><div id="files"></div></aside>
+    <section class="review-content" aria-label="Commit diff">
+      <div class="revision-labels"><span id="before-label">Parent commit</span><span id="after-label">This commit</span></div>
       <div id="merge" class="review-merge"></div>
-      <div id="empty" class="review-empty">Elegí un commit y un archivo para leer el código de ambos lados</div>
+      <div id="empty" class="review-empty">Choose a commit and a file to read the code on both sides</div>
     </section>
   </main>
-  <footer class="review-status"><span id="status" role="status" aria-live="polite">Los colores de sintaxis se muestran al instante; el análisis de símbolos de Java termina en segundo plano</span><button id="previous" disabled>Anterior</button><span id="chunks"></span><button id="next" disabled>Siguiente</button></footer>
-  <section id="preview" class="review-preview" role="dialog" aria-label="Vista previa de la definición en la misma versión" aria-modal="true" hidden>
-    <header><strong id="preview-title">Vista previa de la definición</strong><select id="preview-target" aria-label="Candidatos de definición"></select><button id="close-preview">Cerrar (Esc)</button></header>
+  <footer class="review-status"><span id="status" role="status" aria-live="polite">Syntax colors appear instantly; Java symbol analysis finishes in the background</span><button id="previous" disabled>Previous</button><span id="chunks"></span><button id="next" disabled>Next</button></footer>
+  <section id="preview" class="review-preview" role="dialog" aria-label="Same-version definition preview" aria-modal="true" hidden>
+    <header><strong id="preview-title">Definition Preview</strong><select id="preview-target" aria-label="Definition candidates"></select><button id="close-preview">Close (Esc)</button></header>
     <div id="preview-editor" class="editor"></div>
   </section>
   <script type="module" src="./review.js"></script>

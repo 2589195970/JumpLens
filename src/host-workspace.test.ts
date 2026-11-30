@@ -10,8 +10,8 @@ test('the focused workspace is found by id when Orca\'s ids match', () => {
 });
 
 test('without a matching id it falls back to name and branch, ignoring refs/heads/', () => {
-  const list = [entry('a', 'PERSHING-688', 'refs/heads/PERSHING-688'), entry('b', 'other', 'refs/heads/main')];
-  assert.equal(pickWorkspace({ workspaceId: 'unrelated-id-format', branch: 'PERSHING-688', displayName: 'PERSHING-688' }, list)?.id, 'a');
+  const list = [entry('a', 'feature-123', 'refs/heads/feature-123'), entry('b', 'other', 'refs/heads/main')];
+  assert.equal(pickWorkspace({ workspaceId: 'unrelated-id-format', branch: 'feature-123', displayName: 'feature-123' }, list)?.id, 'a');
   assert.equal(pickWorkspace({ branch: 'refs/heads/main', displayName: 'other' }, list)?.id, 'b');
 });
 

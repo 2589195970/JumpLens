@@ -3,7 +3,7 @@
   "id": "orcaj",
   "name": "OrcaJ",
   "version": "0.4.0",
-  "description": "Navegación de código para Java, Vue y JS/TS, coloreado semántico de Java y lector de commits de Git de la misma versión, con paletas One Dark e IDEA.",
+  "description": "Code navigation for Java, Vue and JS/TS, Java semantic coloring and same-version Git commit review, with One Dark and IDEA palettes.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -44,7 +44,7 @@
       },
       {
         "id": "commit-review",
-        "title": "OrcaJ Lector de commits",
+        "title": "OrcaJ Commit Review",
         "extensions": [
           ".jumplens-review"
         ],
@@ -56,36 +56,36 @@
     "settings": [
       {
         "key": "javaHome",
-        "title": "Carpeta del JDK del servicio de lenguaje",
-        "description": "Java 25 o superior. Si queda vacío, se prepara automáticamente un entorno de ejecución propio.",
+        "title": "Language service JDK directory",
+        "description": "Java 25 or later. If empty, a standalone runtime is prepared automatically.",
         "type": "string",
         "default": ""
       },
       {
         "key": "projectJavaHome",
-        "title": "Carpeta del JDK del proyecto",
-        "description": "JDK usado para analizar el proyecto. Si queda vacío, en macOS se usa de preferencia un Java 8 instalado; en Windows y Linux hay que indicarlo a mano.",
+        "title": "Project JDK directory",
+        "description": "JDK used to analyze the project. If empty, macOS prefers an installed Java 8; on Windows and Linux it must be set manually.",
         "type": "string",
         "default": ""
       },
       {
         "key": "languageServerHome",
-        "title": "Carpeta de JDT LS",
-        "description": "Si queda vacío, se prepara automáticamente Eclipse JDT LS 1.63.0.",
+        "title": "JDT LS directory",
+        "description": "If empty, Eclipse JDT LS 1.63.0 is prepared automatically.",
         "type": "string",
         "default": ""
       },
       {
         "key": "extraEnv",
-        "title": "Variables de entorno extra para el servidor Java",
-        "description": "Nombres separados por coma que se pasan al servidor Java además del conjunto mínimo (por ejemplo, las que usa tu settings.xml de Maven para repositorios privados). Las demás variables, como tokens, no se pasan.",
+        "title": "Extra environment variables for the Java server",
+        "description": "Comma-separated names passed to the Java server in addition to the minimal set (for example, those your Maven settings.xml uses for private repositories). Other variables, such as tokens, are not passed.",
         "type": "string",
         "default": ""
       },
       {
         "key": "syntaxPalette",
-        "title": "Paleta de colores del código",
-        "description": "Colores de símbolos usados en el código fuente, las vistas previas de candidatos y el lector de commits. Para el diff nativo de Git, elegí el tema de editor OrcaJ del mismo nombre en Apariencia.",
+        "title": "Code color palette",
+        "description": "Symbol colors used in source code, candidate previews and commit review. For the native Git diff, pick the OrcaJ editor theme of the same name in Appearance.",
         "type": "string",
         "default": "orca",
         "enum": [
@@ -94,7 +94,7 @@
           "idea"
         ],
         "enumLabels": [
-          "Orca (sigue el tema)",
+          "Orca (follows theme)",
           "One Dark",
           "IDEA Dark"
         ]
@@ -103,7 +103,7 @@
     "newFiles": [
       {
         "id": "commit-review",
-        "title": "OrcaJ Lector de commits",
+        "title": "OrcaJ Commit Review",
         "extension": ".jumplens-review",
         "template": "dist/review-template.json"
       }

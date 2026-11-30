@@ -49,10 +49,10 @@ export function changedPaths(output: string): ChangedFile[] {
   for (let i = 0; i < fields.length && fields[i];) {
     const status = fields[i++];
     const first = fields[i++];
-    if (!first) throw new Error('La lista de archivos de Git está incompleta');
+    if (!first) throw new Error('The Git file list is incomplete');
     if (/^[RC]/.test(status)) {
       const afterPath = fields[i++];
-      if (!afterPath) throw new Error('El registro de renombrado de Git está incompleto');
+      if (!afterPath) throw new Error('The Git rename record is incomplete');
       files.push({ status, beforePath: first, afterPath });
     } else files.push({ status, ...(status !== 'A' ? { beforePath: first } : {}), ...(status !== 'D' ? { afterPath: first } : {}) });
   }
@@ -60,7 +60,7 @@ export function changedPaths(output: string): ChangedFile[] {
 }
 
 export async function reviewCommit(repository: string, ref: string): Promise<ReviewCommit> {
-  if (!ref || ref.length > 200 || /[\0\r\n]/.test(ref) || ref.startsWith('-')) throw new Error('Identificador de commit no válido');
+  if (!ref || ref.length > 200 || /[\0\r\n]/.test(ref) || ref.startsWith('-')) throw new Error('Invalid commit identifier');
   const revision = (await git(repository, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])).trim();
   const metadata = (await git(repository, ['show', '-s', '--format=%P%n%s%n%aI', revision])).trimEnd().split('\n');
   const parent = metadata[0].split(' ')[0] || undefined;
@@ -76,7 +76,7 @@ export async function revisionDocument(repository: string, commit: ReviewCommit,
   if (!revision || !filename) return;
   const contents = await run('git', ['-C', repository, ...GIT_SAFE, 'show', '--no-textconv', `${revision}:${filename}`], { encoding: 'buffer', maxBuffer: 450_000, timeout: 15_000, env: GIT_ENV });
   const buffer = contents.stdout as unknown as Buffer;
-  if (buffer.includes(0)) throw new Error('El archivo es binario y no se puede mostrar como código');
+  if (buffer.includes(0)) throw new Error('The file is binary and cannot be shown as source code');
   // CodeMirror stores LF internally; LSP offsets must use that same document representation.
   return { repository, revision, path: filename, side, text: buffer.toString('utf8').replace(/\r\n?/g, '\n') };
 }
@@ -91,7 +91,7 @@ function readObjects(repository: string, objects: string[]): Promise<Buffer> {
 }
 
 export async function revisionWorkspace(repository: string, revision: string, cacheRoot = path.join(CACHE, 'revisions')): Promise<string> {
-  if (!/^[a-f0-9]{40,64}$/.test(revision)) throw new Error('El análisis histórico necesita el hash completo del commit');
+  if (!/^[a-f0-9]{40,64}$/.test(revision)) throw new Error('Historical analysis needs the full commit hash');
   const key = createHash('sha256').update(`${repository}\0${revision}`).digest('hex').slice(0, 32);
   const directory = path.join(cacheRoot, key);
   const old = snapshots.get(directory);
@@ -105,10 +105,10 @@ export async function revisionWorkspace(repository: string, revision: string, ca
       const [mode, type, object, size] = line.slice(0, at).trim().split(/\s+/);
       const filename = line.slice(at + 1);
       if (!/^100(?:644|755)$/.test(mode) || type !== 'blob' || !sourceFile.test(filename) || ignored.test(filename)) continue;
-      if (!inside(directory, path.resolve(directory, filename))) throw new Error('Ruta de código histórico no válida');
+      if (!inside(directory, path.resolve(directory, filename))) throw new Error('Invalid historical source path');
       files.push({ path: filename, object, size: Number(size) });
     }
-    if (files.length > 20_000 || files.reduce((total, file) => total + file.size, 0) > 64 * 1024 * 1024) throw new Error('El código histórico del proyecto supera el límite de la caché de análisis; igual podés leerlo con resaltado de sintaxis');
+    if (files.length > 20_000 || files.reduce((total, file) => total + file.size, 0) > 64 * 1024 * 1024) throw new Error('The historical project source exceeds the analysis cache limit; you can still read it with syntax highlighting');
     const staging = `${directory}.partial-${process.pid}-${Date.now()}`;
     await mkdir(staging, { recursive: true });
     try {
@@ -117,7 +117,7 @@ export async function revisionWorkspace(repository: string, revision: string, ca
       for (const file of files) {
         const end = contents.indexOf(10, offset);
         const header = contents.subarray(offset, end).toString('ascii');
-        if (end < 0 || header !== `${file.object} blob ${file.size}` || end + 1 + file.size >= contents.length) throw new Error('No se pudo leer un objeto del código histórico');
+        if (end < 0 || header !== `${file.object} blob ${file.size}` || end + 1 + file.size >= contents.length) throw new Error('Failed to read a historical source object');
         const destination = path.join(staging, file.path);
         await mkdir(path.dirname(destination), { recursive: true });
         await writeFile(destination, contents.subarray(end + 1, end + 1 + file.size));

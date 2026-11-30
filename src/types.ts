@@ -12,7 +12,7 @@ export type Settings = { javaHome?: string; projectJavaHome?: string; languageSe
 export type DocumentContext = { uri: string; path: string; root: string; workspace: Workspace };
 
 /** Orca stops idle workers; after a restart the worker knows no editor, and the editor reconnects when it sees this message. */
-export const SESSION_LOST = 'Se perdió la conexión con el servicio (se reinició); volviendo a conectar…';
+export const SESSION_LOST = 'Lost the connection to the service (it restarted); reconnecting…';
 
 export function errorMessage(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
@@ -20,7 +20,7 @@ export function errorMessage(error: unknown): string {
   const process = error as Error & { code?: unknown; signal?: unknown; killed?: boolean; stdout?: unknown };
   // With --json the Orca CLI reports its failure on stdout, not stderr.
   const output = typeof process.stdout === 'string' ? process.stdout.trim().slice(0, 400) : '';
-  const why = [process.killed ? 'terminado por timeout' : '', process.signal ? `señal ${String(process.signal)}` : '', process.code !== undefined ? `código ${String(process.code)}` : '', output ? `salida: ${output}` : ''].filter(Boolean);
+  const why = [process.killed ? 'killed by timeout' : '', process.signal ? `signal ${String(process.signal)}` : '', process.code !== undefined ? `code ${String(process.code)}` : '', output ? `output: ${output}` : ''].filter(Boolean);
   return why.length ? `${error.message} (${why.join(', ')})` : error.message;
 }
 

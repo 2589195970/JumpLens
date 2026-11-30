@@ -1,207 +1,207 @@
-# Auditoría de seguridad: JumpLens 0.4.0 (base de OrcaJ)
+# Security audit: JumpLens 0.4.0 (base of OrcaJ)
 
-- Alcance: commit `b607ae5` (JumpLens 0.4.0, idéntico al upstream). Solo lectura: no se ejecutó nada del repo.
-- Método: lectura completa del código propio, tests incluidos (~3.200 líneas entre `src/`, `editor/` y `scripts/`, más manifiesto, `package.json`, `tsconfig.json`; `editor/vue-parser.ts` es código generado por Lezer y `syntaxes/java.tmLanguage.json` es una gramática TextMate de datos, de ambos solo se buscaron patrones), búsqueda de patrones (red, procesos, FS, código dinámico), análisis programático del `package-lock.json` y contraste con la documentación del host Orca 1.4.x instalado.
-- Fuera de alcance / no confiable: `dist/` (se regenera en la Fase 2). Solo se abrieron dos archivos pequeños de `dist/web-runtime` para verificar hallazgos puntuales (H-02 y H-13).
-- Citas con formato `ruta:línea`.
+- Scope: commit `b607ae5` (JumpLens 0.4.0, identical to upstream). Read-only: nothing from the repo was executed.
+- Method: full read of the project's own code, tests included (~3,200 lines across `src/`, `editor/` and `scripts/`, plus the manifest, `package.json`, `tsconfig.json`; `editor/vue-parser.ts` is Lezer-generated code and `syntaxes/java.tmLanguage.json` is a TextMate grammar of pure data, so for both only pattern searches were done), pattern searches (network, processes, FS, dynamic code), programmatic analysis of `package-lock.json`, and cross-checking against the documentation of the installed Orca 1.4.x host.
+- Out of scope / untrusted: `dist/` (regenerated in Phase 2). Only two small files in `dist/web-runtime` were opened, to verify specific findings (H-02 and H-13).
+- Citations use the `path:line` format.
 
-## 1. Veredicto
+## 1. Verdict
 
-**Condicionalmente seguro: se puede usar compilado desde el código fuente, sobre repositorios propios, una vez fijados los hashes y quitado el permiso sin uso (puntos 1 y 2 de la sección 8) y aplicados los parches de Windows (punto 4). Antes de abrir cualquier repositorio de terceros hace falta además la compuerta de confianza (punto 3).**
+**Conditionally safe: it can be used built from source, on your own repositories, once the hashes are pinned and the unused permission is removed (items 1 and 2 of section 8) and the Windows patches are applied (item 4). Before opening any third-party repository, the trust gate (item 3) is also required.**
 
-- El código propio **no contiene** telemetría, ofuscación, `eval`/`new Function`/`vm`, blobs codificados, lectura de `~/.ssh`, `.npmrc`, `.git-credentials` ni envío de datos del proyecto hacia afuera. Todas las llamadas a procesos usan `execFile`/`spawn` con argumentos en arreglo (sin shell). El frontend no usa `innerHTML`, `outerHTML`, `document.write` ni similares.
-- Las únicas conexiones de red del código propio son **tres descargas** de runtimes (Eclipse, Adoptium, Maven Central), con verificación SHA-256 **antes** de descomprimir o ejecutar. Pero solo el hash de Lombok está fijado en el código (H-03, H-04).
-- El riesgo real no está en el código del plugin sino en lo que hace al abrir un proyecto: el plugin corre como `trusted-worker` (permisos completos del usuario), y los servidores de lenguaje que lanza **ejecutan código del proyecto abierto** (build de Maven/Gradle, `plugins` de tsconfig para Vue). **Abrir un repositorio no confiable equivale a ejecutarlo** (H-01, H-02). No hay confirmación de confianza tipo "Workspace Trust".
-- `dist/` commiteado (~1.440 archivos) no se revisó y no debe usarse: compilar siempre desde fuente.
-- En Windows, tal como está, **no funciona** sin parches (sección 7); son bugs de compatibilidad, no de seguridad.
+- The project's own code **contains no** telemetry, obfuscation, `eval`/`new Function`/`vm`, encoded blobs, reads of `~/.ssh`, `.npmrc` or `.git-credentials`, nor any sending of project data outward. All process calls use `execFile`/`spawn` with array arguments (no shell). The frontend does not use `innerHTML`, `outerHTML`, `document.write` or similar.
+- The only network connections of the project's own code are **three downloads** of runtimes (Eclipse, Adoptium, Maven Central), with SHA-256 verification **before** unpacking or executing. But only the Lombok hash is pinned in the code (H-03, H-04).
+- The real risk is not in the plugin's code but in what it does when opening a project: the plugin runs as `trusted-worker` (full user permissions), and the language servers it launches **execute code from the opened project** (Maven/Gradle builds, tsconfig `plugins` for Vue). **Opening an untrusted repository is equivalent to running it** (H-01, H-02). There is no trust confirmation like "Workspace Trust".
+- The committed `dist/` (~1,440 files) was not reviewed and must not be used: always build from source.
+- On Windows, as it stands, it **does not work** without patches (section 7); these are compatibility bugs, not security ones.
 
-## 2. Hallazgos por severidad
+## 2. Findings by severity
 
-### Alto
+### High
 
-**H-01 · Ejecución de código al abrir un proyecto no confiable (JDT LS)**
-- `src/language-server.ts:111` activa la importación de Maven y Gradle con `updateBuildConfiguration: 'automatic'` (`:110`). Al abrir un `.java`, JDT LS importa el proyecto: ejecuta los scripts de `build.gradle`/`settings.gradle`, y si hay `gradle/wrapper/gradle-wrapper.properties` descarga y ejecuta la distribución de Gradle de la URL indicada; con Maven resuelve plugins y extensiones declarados en `pom.xml`/`.mvn/`.
-- Agravante (lectura de commits): `src/git-review.ts:12` copia `*.gradle`, `*.kts`, `*.properties`, `*.xml` a un snapshot del commit y `src/review-worker.ts:75-78` arranca JDT LS sobre ese snapshot. Revisar un commit antiguo ejecuta el script de build **de ese commit**.
-- Escenario: clonar un repo ajeno, abrir un `.java` y que su `build.gradle` ejecute comandos con tus permisos.
-- Fix: compuerta de confianza por workspace (setting con lista de rutas confiables; sin confianza, no iniciar JDT LS ni crear snapshots con archivos de build). Usarlo solo en repos propios mientras tanto.
+**H-01 · Code execution when opening an untrusted project (JDT LS)**
+- `src/language-server.ts:111` enables Maven and Gradle import with `updateBuildConfiguration: 'automatic'` (`:110`). When a `.java` is opened, JDT LS imports the project: it runs the `build.gradle`/`settings.gradle` scripts, and if there is a `gradle/wrapper/gradle-wrapper.properties` it downloads and runs the Gradle distribution from the given URL; with Maven it resolves plugins and extensions declared in `pom.xml`/`.mvn/`.
+- Aggravating factor (commit reading): `src/git-review.ts:12` copies `*.gradle`, `*.kts`, `*.properties`, `*.xml` into a snapshot of the commit and `src/review-worker.ts:75-78` starts JDT LS on that snapshot. Reviewing an old commit runs the build script **of that commit**.
+- Scenario: clone someone else's repo, open a `.java`, and have its `build.gradle` run commands with your permissions.
+- Fix: per-workspace trust gate (a setting with a list of trusted paths; without trust, do not start JDT LS or create snapshots with build files). Meanwhile, use it only on your own repos.
 
-**H-02 · Ejecución de código al abrir un proyecto no confiable (servidor Vue/TS)**
-- `src/web-language-server.ts:33` lanza `@vue/language-server` con `cwd` en la raíz del proyecto. Ese servidor (upstream, 2.2.12) lee `vueCompilerOptions.plugins` del `tsconfig.json`/`jsconfig.json` del proyecto y hace `require()` del módulo indicado: `dist/web-runtime/node_modules/@vue/language-core/lib/utils/ts.js:133-139` (verificado a mano en el `dist/` commiteado; el código upstream se regenerará igual desde `node_modules`).
-- Escenario: un `tsconfig.json` malicioso con `"vueCompilerOptions": {"plugins": ["./x.js"]}` ejecuta `x.js` al abrir cualquier `.ts`/`.vue`.
-- Fix: misma compuerta de confianza que H-01 (el plugin no puede desactivar esta carga sin parchear upstream).
+**H-02 · Code execution when opening an untrusted project (Vue/TS server)**
+- `src/web-language-server.ts:33` launches `@vue/language-server` with `cwd` at the project root. That server (upstream, 2.2.12) reads `vueCompilerOptions.plugins` from the project's `tsconfig.json`/`jsconfig.json` and does a `require()` of the indicated module: `dist/web-runtime/node_modules/@vue/language-core/lib/utils/ts.js:133-139` (verified by hand in the committed `dist/`; the upstream code will be regenerated the same way from `node_modules`).
+- Scenario: a malicious `tsconfig.json` with `"vueCompilerOptions": {"plugins": ["./x.js"]}` runs `x.js` when any `.ts`/`.vue` is opened.
+- Fix: same trust gate as H-01 (the plugin cannot disable this loading without patching upstream).
 
-### Medio
+### Medium
 
-**H-03 · El hash de JDT LS no está fijado: se descarga del mismo origen que el archivo**
-- `src/runtime.ts:123-127` baja `${JDT_URL}.sha256` de `download.eclipse.org` y lo usa para verificar el `.tar.gz` bajado del mismo host (`:16`, `:127`). Protege contra corrupción, no contra un mirror comprometido. El `.tar.gz` luego se descomprime y sus jars se ejecutan.
-- Lo correcto está en `:41` y `:52`: el hash se compara después de la descarga y **antes** de `tar`.
-- Fix: fijar el SHA-256 de `jdt-language-server-1.63.0-202610191322.tar.gz` en el código (verificado en la Fase 2 contra Eclipse).
+**H-03 · The JDT LS hash is not pinned: it is downloaded from the same origin as the file**
+- `src/runtime.ts:123-127` downloads `${JDT_URL}.sha256` from `download.eclipse.org` and uses it to verify the `.tar.gz` downloaded from the same host (`:16`, `:127`). This protects against corruption, not against a compromised mirror. The `.tar.gz` is then unpacked and its jars are executed.
+- The right approach is at `:41` and `:52`: the hash is compared after the download and **before** `tar`.
+- Fix: pin the SHA-256 of `jdt-language-server-1.63.0-202610191322.tar.gz` in the code (verified in Phase 2 against Eclipse).
 
-**H-04 · Java de Adoptium: versión sin fijar y checksum del mismo API**
-- `src/runtime.ts:106` consulta `latest/25` (sin versión concreta) y el checksum sale de la misma respuesta (`:109-110`). Se valida que el link empiece con `https://github.com/adoptium/` y que el checksum tenga formato SHA-256 (`:110`), pero un API comprometido entrega link y hash coherentes.
-- Solo aplica en macOS/Linux y si no hay un Java 25+ instalado (`:94-104`).
-- Fix: fijar versión y hash por plataforma o exigir Java instalado (setting `javaHome`).
+**H-04 · Java from Adoptium: unpinned version and checksum from the same API**
+- `src/runtime.ts:106` queries `latest/25` (no concrete version) and the checksum comes from the same response (`:109-110`). It validates that the link starts with `https://github.com/adoptium/` and that the checksum has SHA-256 format (`:110`), but a compromised API delivers a consistent link and hash.
+- Only applies on macOS/Linux and if no Java 25+ is installed (`:94-104`).
+- Fix: pin version and hash per platform, or require an installed Java (`javaHome` setting).
 
-**H-05 · Permiso `workspace:write` sin uso**
-- `orca-plugin.json:20-22`. En la documentación de Orca 1.4.x (`bundled-skill-guides.js`), `workspace:write` habilita `editor.open`, `workspace.open`, `workspace.rename`, `commands.run`, `project.setHidden` y `terminal.focus`. El código no usa **ninguna** API `orca.editor/workspace/commands/terminal/project` (barrido de `orca\.\w+` en `src/` y `editor/`: solo `orca.panels`, `orca.settings`, `orca.log`, `orca.document`, `orca.plugin`).
-- Abre archivos con la CLI (`src/worker.ts:115`: `orca file open ... --focus`), que no depende de la capability. El README (`:88`) lo justifica como "abrir archivos del workspace", pero eso no pasa por la API.
-- `workspace:read` (`orca-plugin.json:17-19`) tampoco se usa por API (la lectura de workspaces va por CLI, `src/project.ts:20,33`).
-- Como el worker es `trusted-worker`, las capabilities no limitan lo que puede hacer; solo ensucian el diálogo de consentimiento.
-- Fix: dejar solo `settings:own` (usado en `src/worker.ts:67` y `editor/palette.ts:11-13`). Alternativa más limpia: migrar a `orca.editor.open` + `workspace.list` y eliminar la CLI, conservando ambos permisos. Verificar con `orca plugin check` e `inspect` (Fase 2).
+**H-05 · Unused `workspace:write` permission**
+- `orca-plugin.json:20-22`. In the Orca 1.4.x documentation (`bundled-skill-guides.js`), `workspace:write` enables `editor.open`, `workspace.open`, `workspace.rename`, `commands.run`, `project.setHidden` and `terminal.focus`. The code uses **none** of the `orca.editor/workspace/commands/terminal/project` APIs (sweep of `orca\.\w+` in `src/` and `editor/`: only `orca.panels`, `orca.settings`, `orca.log`, `orca.document`, `orca.plugin`).
+- It opens files with the CLI (`src/worker.ts:115`: `orca file open ... --focus`), which does not depend on the capability. The README (`:88`) justifies it as "opening workspace files", but that does not go through the API.
+- `workspace:read` (`orca-plugin.json:17-19`) is not used via API either (workspace reading goes through the CLI, `src/project.ts:20,33`).
+- Since the worker is `trusted-worker`, capabilities do not limit what it can do; they only clutter the consent dialog.
+- Fix: keep only `settings:own` (used in `src/worker.ts:67` and `editor/palette.ts:11-13`). A cleaner alternative: migrate to `orca.editor.open` + `workspace.list` and remove the CLI, keeping both permissions. Verify with `orca plugin check` and `inspect` (Phase 2).
 
-**H-06 · Acceso indirecto a credenciales y red vía JDT LS/Maven/Gradle**
-- JDT LS pasa por m2e/Gradle, que leen `~/.m2/settings.xml` y `~/.gradle/gradle.properties` (aquí pueden vivir credenciales de repositorios privados) y contactan todo repositorio que declaren los poms/scripts. `maven.downloadSources: true` (`src/language-server.ts:112`) suma tráfico a esos repos.
-- Además se le pasa el entorno completo (`src/language-server.ts:52-55`, `{ ...process.env }` salvo `CLIENT_PORT/HOST`), incluyendo cualquier token exportado.
-- No es una fuga del plugin en sí, pero amplía el impacto de H-01. Fix: pasar un entorno filtrado (lista permitida) y documentarlo.
+**H-06 · Indirect access to credentials and network via JDT LS/Maven/Gradle**
+- JDT LS goes through m2e/Gradle, which read `~/.m2/settings.xml` and `~/.gradle/gradle.properties` (private repository credentials can live here) and contact every repository declared by poms/scripts. `maven.downloadSources: true` (`src/language-server.ts:112`) adds traffic to those repos.
+- In addition, the full environment is passed to it (`src/language-server.ts:52-55`, `{ ...process.env }` except `CLIENT_PORT/HOST`), including any exported token.
+- This is not a leak by the plugin itself, but it widens the impact of H-01. Fix: pass a filtered environment (allowlist) and document it.
 
-**H-07 · Lectura de archivos arbitrarios cuyo URI devuelve el servidor de lenguaje**
-- `src/worker.ts:168` (`targetText`, usado por `preview` en `:183-184`) y `src/worker.ts:266-270` (`open`) leen cualquier `file:` URI devuelto por el LS, **sin** `inside()` (solo se exige que el URI esté en el conjunto `permitted`, `:257`/`:183`). En `open` el contenido fuera del workspace vuelve al editor como documento virtual de solo lectura.
-- Un proyecto malicioso podría hacer que el LS devuelva un URI fuera del workspace (symlinks, `paths` de tsconfig con `resolveJsonModule`) y ver su contenido en el panel. Mitigante: el contenido solo vuelve al frame del editor (la propia pantalla del usuario). **No verificado** qué red permite el frame `isolated`: la documentación de Orca no lo detalla (verificar en la Fase 2).
-- Fix: lista de raíces permitidas (workspace, `~/.m2`, `~/.gradle`, JDK) y comprobación con `realpath` en `targetText`.
+**H-07 · Reading of arbitrary files whose URI is returned by the language server**
+- `src/worker.ts:168` (`targetText`, used by `preview` at `:183-184`) and `src/worker.ts:266-270` (`open`) read any `file:` URI returned by the LS, **without** `inside()` (the only requirement is that the URI be in the `permitted` set, `:257`/`:183`). In `open`, content outside the workspace goes back to the editor as a read-only virtual document.
+- A malicious project could make the LS return a URI outside the workspace (symlinks, tsconfig `paths` with `resolveJsonModule`) and see its content in the panel. Mitigating factor: the content only goes back to the editor frame (the user's own screen). **Not verified** what network the `isolated` frame allows: Orca's documentation does not detail it (verify in Phase 2).
+- Fix: an allowlist of roots (workspace, `~/.m2`, `~/.gradle`, JDK) and a `realpath` check in `targetText`.
 
-**H-08 · Dependencia de producción desde Git, sin `integrity`**
-- `package-lock.json`: `node_modules/@emmetio/css-parser` 0.4.0 resuelve a `git+ssh://git@github.com/ramya-rao-a/css-parser.git#370c480a…` y no tiene `integrity`. Es dependencia **de producción** de `volar-service-emmet@0.0.64` (de `@vue/language-server`), y termina copiada a `dist/web-runtime`.
-- Queda fijada por SHA de commit (aceptable), pero: (a) `npm ci` puede intentar SSH a GitHub y fallar sin clave SSH; (b) un repo borrado rompe el build. El `package.json` de la copia en `dist/` no tiene scripts de instalación ni `prepare` (solo `test`/`build`/`watch`).
-- Fix: verificar en la Fase 2 que `npm ci --ignore-scripts` resuelve (HTTPS) o fijarlo con `overrides` a un tarball verificado.
+**H-08 · Production dependency from Git, without `integrity`**
+- `package-lock.json`: `node_modules/@emmetio/css-parser` 0.4.0 resolves to `git+ssh://git@github.com/ramya-rao-a/css-parser.git#370c480a…` and has no `integrity`. It is a **production** dependency of `volar-service-emmet@0.0.64` (of `@vue/language-server`), and ends up copied into `dist/web-runtime`.
+- It is pinned by commit SHA (acceptable), but: (a) `npm ci` may try SSH to GitHub and fail without an SSH key; (b) a deleted repo breaks the build. The `package.json` of the copy in `dist/` has no install scripts or `prepare` (only `test`/`build`/`watch`).
+- Fix: verify in Phase 2 that `npm ci --ignore-scripts` resolves (HTTPS), or pin it with `overrides` to a verified tarball.
 
-### Bajo
+### Low
 
-**H-09 · Cadena settings → ejecución, sin validar** · `editor/palette.ts:13` permite al frame llamar `orca.settings.set(...)`; el worker lee `javaHome`, `projectJavaHome` y `languageServerHome` sin validar (`src/worker.ts:67`) y ejecuta `<javaHome>/bin/java -version` (`src/runtime.ts:76-78`), `<projectJavaHome>/bin/java` (`:139`) y lanza jars de `languageServerHome` (`:120`). Un frame comprometido podría apuntar a un ejecutable propio. Mitigante: el frame hoy solo escribe `syntaxPalette` y no usa `innerHTML`. Fix: validar rutas absolutas existentes y cerrar la lista de claves escribibles.
+**H-09 · Settings → execution chain, unvalidated** · `editor/palette.ts:13` lets the frame call `orca.settings.set(...)`; the worker reads `javaHome`, `projectJavaHome` and `languageServerHome` without validation (`src/worker.ts:67`) and runs `<javaHome>/bin/java -version` (`src/runtime.ts:76-78`), `<projectJavaHome>/bin/java` (`:139`) and launches jars from `languageServerHome` (`:120`). A compromised frame could point to its own executable. Mitigating factor: today the frame only writes `syntaxPalette` and does not use `innerHTML`. Fix: validate existing absolute paths and close the list of writable keys.
 
-**H-10 · Binarios resueltos por `PATH`** · `orca`, `rg`, `git`, `tar` y `java` se invocan por nombre (`src/project.ts:16-17`, `src/git-review.ts:17,83`, `src/runtime.ts:52,94`). Quien controle el `PATH` (o el directorio de trabajo en Windows) ejecuta código; ya tendría la cuenta del usuario, así que el impacto es bajo.
+**H-10 · Binaries resolved via `PATH`** · `orca`, `rg`, `git`, `tar` and `java` are invoked by name (`src/project.ts:16-17`, `src/git-review.ts:17,83`, `src/runtime.ts:52,94`). Whoever controls the `PATH` (or the working directory on Windows) runs code; they would already have the user's account, so the impact is low.
 
-**H-11 · Endurecimiento de `git`** · Los argumentos están bien validados (`src/git-review.ts:59-60`: rechaza `-`, NUL, saltos de línea, usa `--end-of-options`; el hash completo se exige en `:90`). Aun así se ejecuta `git` en repos arbitrarios: agregar `-c core.fsmonitor=false`, `--no-ext-diff --no-textconv` y `GIT_OPTIONAL_LOCKS=0` (`:17,73,83`).
+**H-11 · `git` hardening** · The arguments are well validated (`src/git-review.ts:59-60`: rejects `-`, NUL, newlines, uses `--end-of-options`; the full hash is required at `:90`). Even so, `git` is run in arbitrary repos: add `-c core.fsmonitor=false`, `--no-ext-diff --no-textconv` and `GIT_OPTIONAL_LOCKS=0` (`:17,73,83`).
 
-**H-12 · El selector de workspace viene del contenido de `.jumplens-review`** · `src/review-worker.ts:29-31`: un archivo `.jumplens-review` en un repo ajeno puede nombrar otro worktree del usuario y mostrar su historial de commits en el panel. Acotado por `workspaceBySelector` (`src/project.ts:31-38`: longitud, NUL, solo workspaces locales existentes).
+**H-12 · The workspace selector comes from the content of `.jumplens-review`** · `src/review-worker.ts:29-31`: a `.jumplens-review` file in a third-party repo can name another of the user's worktrees and show its commit history in the panel. Bounded by `workspaceBySelector` (`src/project.ts:31-38`: length, NUL, only existing local workspaces).
 
-**H-13 · Tres paquetes con script de instalación (todos `dev`)** · `esbuild@0.25.12`, `esbuild@0.28.2` (anidado en `tsx`) y `fsevents@2.3.3` (opcional, solo macOS). Con `--ignore-scripts` esbuild sigue funcionando porque el binario viene del paquete opcional `@esbuild/win32-x64`. Sin typosquats entre los 193 paquetes (revisados por nombre). 192 resuelven desde `registry.npmjs.org` con `integrity` sha512; la excepción es H-08. En el runtime figura `request-light@0.7.0` (cliente HTTP de `vscode-json-languageservice`): no se encontró uso para descargas, pero conviene **observar el tráfico** del servidor Vue/TS en la Fase 2.
+**H-13 · Three packages with install scripts (all `dev`)** · `esbuild@0.25.12`, `esbuild@0.28.2` (nested in `tsx`) and `fsevents@2.3.3` (optional, macOS only). With `--ignore-scripts` esbuild still works because the binary comes from the optional package `@esbuild/win32-x64`. No typosquats among the 193 packages (checked by name). 192 resolve from `registry.npmjs.org` with sha512 `integrity`; the exception is H-08. The runtime includes `request-light@0.7.0` (HTTP client of `vscode-json-languageservice`): no use for downloads was found, but it is worth **observing the traffic** of the Vue/TS server in Phase 2.
 
-### Informativo
+### Informational
 
-- **I-01** El caché `~/.cache/orca-java-navigation` (`src/runtime.ts:13`) se confía sin reverificar tras la primera descarga (`:19-21,89-93,120`). Modificarlo exige acceso de escritura del mismo usuario.
-- **I-02** `matchDocument` lee secuencialmente hasta 50.000 archivos del workspace cada vez que se abre un archivo (`src/project.ts:64-94`): costo de rendimiento, no de seguridad.
-- **I-03** El watcher recursivo de todo el proyecto (`src/web-language-server.ts:67`) filtra `node_modules` solo en el callback, no al registrar. Costo de rendimiento en repos grandes.
-- **I-04** `THIRD-PARTY-NOTICES.txt` (`scripts/build.mjs:55`) no incluye licencias de JDT LS, Lombok ni Temurin (se descargan aparte).
-- **I-05** `scripts/preview.mjs:46` abre un servidor HTTP en `127.0.0.1:18739`; es un arnés de desarrollo, no se ejecuta en el build ni se empaqueta.
-- **I-06** Las rutas de escritura en el snapshot están protegidas contra path traversal (`src/git-review.ts:103-104`: solo blobs regulares `100644/100755`, sin symlinks, límites de 20.000 archivos y 64 MiB en `:107`, comprobación con `inside()`); la extracción con `tar` ocurre tras verificar el hash.
-- **I-07** `clientInfo.version` está fijo en `0.4.0` (`src/language-server.ts:86`, `src/web-language-server.ts:55`): cosmético, actualizar al cambiar la versión.
+- **I-01** The cache `~/.cache/orca-java-navigation` (`src/runtime.ts:13`) is trusted without re-verification after the first download (`:19-21,89-93,120`). Modifying it requires write access as the same user.
+- **I-02** `matchDocument` sequentially reads up to 50,000 workspace files every time a file is opened (`src/project.ts:64-94`): a performance cost, not a security one.
+- **I-03** The recursive watcher of the whole project (`src/web-language-server.ts:67`) filters `node_modules` only in the callback, not at registration. A performance cost on large repos.
+- **I-04** `THIRD-PARTY-NOTICES.txt` (`scripts/build.mjs:55`) does not include the licenses of JDT LS, Lombok or Temurin (they are downloaded separately).
+- **I-05** `scripts/preview.mjs:46` opens an HTTP server on `127.0.0.1:18739`; it is a development harness, not run in the build or packaged.
+- **I-06** The snapshot write paths are protected against path traversal (`src/git-review.ts:103-104`: only regular blobs `100644/100755`, no symlinks, limits of 20,000 files and 64 MiB at `:107`, checked with `inside()`); extraction with `tar` happens after verifying the hash.
+- **I-07** `clientInfo.version` is fixed at `0.4.0` (`src/language-server.ts:86`, `src/web-language-server.ts:55`): cosmetic, update when the version changes.
 
-## 3. Conexiones de red
+## 3. Network connections
 
-Código propio (único uso de `fetch`; no hay `http`, `https`, `net`, `tls`, `dgram`, `WebSocket` ni `XMLHttpRequest` fuera del arnés local de I-05):
+Project's own code (the only use of `fetch`; there is no `http`, `https`, `net`, `tls`, `dgram`, `WebSocket` or `XMLHttpRequest` outside the local harness of I-05):
 
-| Destino | Qué baja | Cuándo | Verificación | Cita |
+| Destination | What it downloads | When | Verification | Citation |
 |---|---|---|---|---|
-| `download.eclipse.org` | JDT LS 1.63.0 (`.tar.gz`) y su `.sha256` | Sin `languageServerHome` y sin caché | SHA-256 del mismo origen (H-03) | `src/runtime.ts:16,123-127` |
-| `api.adoptium.net` → `github.com/adoptium/…` | JDK 25 (Temurin) | Solo macOS/Linux y sin Java 25+ instalado | Checksum del mismo API (H-04) | `src/runtime.ts:94-111` |
-| `repo.maven.apache.org` | `lombok-1.18.42.jar` | Si no está en caché | SHA-256 fijado en el código | `src/runtime.ts:145-153` |
+| `download.eclipse.org` | JDT LS 1.63.0 (`.tar.gz`) and its `.sha256` | Without `languageServerHome` and without cache | SHA-256 from the same origin (H-03) | `src/runtime.ts:16,123-127` |
+| `api.adoptium.net` → `github.com/adoptium/…` | JDK 25 (Temurin) | Only macOS/Linux and without Java 25+ installed | Checksum from the same API (H-04) | `src/runtime.ts:94-111` |
+| `repo.maven.apache.org` | `lombok-1.18.42.jar` | If not in cache | SHA-256 pinned in the code | `src/runtime.ts:145-153` |
 
-Tope de descarga de 600 MB y timeout de 600 s (`:24,32`); se escribe con flag `wx` (`:40`).
+Download cap of 600 MB and timeout of 600 s (`:24,32`); it is written with the `wx` flag (`:40`).
 
-Indirectas (procesos hijos, no código del plugin): JDT LS hacia Maven Central y los repositorios/distribuciones Gradle que declare cada proyecto (H-01, H-06). El servidor Vue/TS no debería conectarse a ningún lado (verificar con monitor de red en la Fase 2).
+Indirect (child processes, not plugin code): JDT LS toward Maven Central and the Gradle repositories/distributions that each project declares (H-01, H-06). The Vue/TS server should not connect anywhere (verify with a network monitor in Phase 2).
 
-## 4. Procesos que lanza
+## 4. Processes it launches
 
-| Proceso | Para qué | Cita |
+| Process | Purpose | Citation |
 |---|---|---|
-| `orca worktree ps / show`, `orca file open` | Detectar el workspace y abrir archivos | `src/project.ts:20,33`; `src/worker.ts:115` |
-| `rg --files` | Listar archivos fuente | `src/project.ts:57` |
-| `git rev-parse / log / show / diff / diff-tree / ls-tree / cat-file` | Lectura de commits (solo lectura) | `src/git-review.ts:17,73,83` |
-| `tar -xzf` | Descomprimir JDT LS / JDK tras verificar hash | `src/runtime.ts:52` |
-| `java -version` | Validar versión de JDK | `src/runtime.ts:78,139` |
-| `java … -jar equinox.launcher` con `-javaagent:lombok` | JDT LS (proceso de larga vida) | `src/language-server.ts:46-55` |
-| `node vue-language-server.js --stdio` (`process.execPath`) | Servidor Vue/TS | `src/web-language-server.ts:33` |
-| `/usr/libexec/java_home` | Detección de Java (solo macOS) | `src/runtime.ts:97,131` |
-| `node --check`, `node --import tsx` | Solo durante el build | `scripts/build.mjs:8,10` |
+| `orca worktree ps / show`, `orca file open` | Detect the workspace and open files | `src/project.ts:20,33`; `src/worker.ts:115` |
+| `rg --files` | List source files | `src/project.ts:57` |
+| `git rev-parse / log / show / diff / diff-tree / ls-tree / cat-file` | Commit reading (read-only) | `src/git-review.ts:17,73,83` |
+| `tar -xzf` | Unpack JDT LS / JDK after verifying the hash | `src/runtime.ts:52` |
+| `java -version` | Validate JDK version | `src/runtime.ts:78,139` |
+| `java … -jar equinox.launcher` with `-javaagent:lombok` | JDT LS (long-lived process) | `src/language-server.ts:46-55` |
+| `node vue-language-server.js --stdio` (`process.execPath`) | Vue/TS server | `src/web-language-server.ts:33` |
+| `/usr/libexec/java_home` | Java detection (macOS only) | `src/runtime.ts:97,131` |
+| `node --check`, `node --import tsx` | Build time only | `scripts/build.mjs:8,10` |
 
-Ningún argumento se interpola en un shell. Los valores que pueden venir de contenido no confiable son: el selector de workspace (H-12, se pasa como argumento separado tras `--worktree`), la revisión de git (validada) y rutas del workspace (siempre absolutas y verificadas con `realpath` + `inside()`: `src/worker.ts:110-111`).
+No argument is interpolated into a shell. The values that can come from untrusted content are: the workspace selector (H-12, passed as a separate argument after `--worktree`), the git revision (validated), and workspace paths (always absolute and verified with `realpath` + `inside()`: `src/worker.ts:110-111`).
 
-## 5. Sistema de archivos y entorno
+## 5. File system and environment
 
-- El código de FS propio del worker escribe solo en `~/.cache/orca-java-navigation/` (`jdtls-1.63.0`, `jdk-25`, `lombok-1.18.42.jar`, `workspaces/<hash>`, `revisions/<hash>`).
-- Pero hay escrituras indirectas en el proyecto: el editor guarda las ediciones del usuario a través de la sesión de documento de Orca (`editor/main.ts:137`), y está registrado con `priority: "default"` para todos los `.java`, `.vue`, `.ts`, `.js`, etc. (`orca-plugin.json:30-42`), por lo que pasa a ser el editor por defecto de todo ese código. Además, los procesos hijos escriben en el proyecto (Gradle crea `.gradle/` y `build/`; JDT LS/Maven, metadatos).
-- Lee: fuentes del workspace; URIs `file:` devueltos por el LS (H-07); `release` del JDK del proyecto (`src/runtime.ts:136`).
-- Variables de entorno: lee solo `JAVA_HOME` (`:94`); a JDT LS le pasa el entorno completo (H-06).
-- Sin referencias en el código propio a `~/.ssh`, `.git-credentials`, `.npmrc`, tokens ni al home salvo el caché.
+- The worker's own FS code writes only to `~/.cache/orca-java-navigation/` (`jdtls-1.63.0`, `jdk-25`, `lombok-1.18.42.jar`, `workspaces/<hash>`, `revisions/<hash>`).
+- But there are indirect writes into the project: the editor saves the user's edits through Orca's document session (`editor/main.ts:137`), and it is registered with `priority: "default"` for all `.java`, `.vue`, `.ts`, `.js`, etc. (`orca-plugin.json:30-42`), so it becomes the default editor for all that code. In addition, child processes write into the project (Gradle creates `.gradle/` and `build/`; JDT LS/Maven, metadata).
+- It reads: workspace sources; `file:` URIs returned by the LS (H-07); the project JDK's `release` (`src/runtime.ts:136`).
+- Environment variables: it reads only `JAVA_HOME` (`:94`); it passes the full environment to JDT LS (H-06).
+- No references in the project's own code to `~/.ssh`, `.git-credentials`, `.npmrc`, tokens or the home directory except the cache.
 
-## 6. Verificaciones pedidas
+## 6. Requested verifications
 
-**`src/runtime.ts` (descargas)**
-- URLs: `download.eclipse.org/jdtls/milestones/1.63.0/…`, `api.adoptium.net` + `github.com/adoptium/`, `repo.maven.apache.org/maven2/org/projectlombok/…`. Todas son oficiales.
-- SHA-256: **hardcodeado solo Lombok** (`:150`; contrastarlo con el publicado en Maven Central en la Fase 2). JDT LS y Adoptium vienen del mismo origen (H-03, H-04).
-- Orden: la verificación (`:41`) precede a `tar` (`:52`) y a `rename` al destino (`:53`, `:151`). Si falla, se lanza error y el `finally` borra el archivo y el staging (`:55-58`, `:152`).
-- Descompresión: delegada a `tar` del sistema; ni GNU tar ni bsdtar escriben fuera del destino por defecto. En Windows, un GNU tar en el `PATH` interpretaría `C:\…` como host remoto (usar `--force-local`); el `tar.exe` de `System32` no tiene ese problema.
+**`src/runtime.ts` (downloads)**
+- URLs: `download.eclipse.org/jdtls/milestones/1.63.0/…`, `api.adoptium.net` + `github.com/adoptium/`, `repo.maven.apache.org/maven2/org/projectlombok/…`. All are official.
+- SHA-256: **hardcoded only for Lombok** (`:150`; compare it with the one published on Maven Central in Phase 2). JDT LS and Adoptium come from the same origin (H-03, H-04).
+- Order: the verification (`:41`) precedes `tar` (`:52`) and the `rename` to the destination (`:53`, `:151`). If it fails, an error is thrown and the `finally` deletes the file and the staging (`:55-58`, `:152`).
+- Unpacking: delegated to the system `tar`; neither GNU tar nor bsdtar writes outside the destination by default. On Windows, a GNU tar on the `PATH` would interpret `C:\…` as a remote host (use `--force-local`); the `tar.exe` in `System32` does not have that problem.
 
-**Frontera editor → worker** (`src/worker.ts`, `src/review-worker.ts`)
-- Todas las entradas pasan por `object()`/`source()` (`src/worker.ts:21-28`; tope de 2 MiB), posiciones y `kind` se validan (`:225`, `:95-100`), y los URIs/rutas deben estar en un conjunto permitido por panel (`:131,136,176,183,257`). `open` hacia el workspace exige `realpath` + `inside()` (`:110-111`). `review-*` valida repositorio contra la lista (`src/review-worker.ts:22-25`) y `generation` contra la versión actual.
-- Un archivo malicioso abierto en el editor **no** puede, por sí mismo, hacer que el worker ejecute nada ni escriba fuera del caché. Las vías de lectura y ejecución son las de H-01, H-02, H-07 y H-09.
+**Editor → worker boundary** (`src/worker.ts`, `src/review-worker.ts`)
+- All inputs go through `object()`/`source()` (`src/worker.ts:21-28`; 2 MiB cap), positions and `kind` are validated (`:225`, `:95-100`), and URIs/paths must be in a per-panel allowed set (`:131,136,176,183,257`). `open` toward the workspace requires `realpath` + `inside()` (`:110-111`). `review-*` validates the repository against the list (`src/review-worker.ts:22-25`) and `generation` against the current version.
+- A malicious file opened in the editor **cannot**, by itself, make the worker execute anything or write outside the cache. The read and execution paths are those of H-01, H-02, H-07 and H-09.
 
-**Frontend**: sin `innerHTML`/`eval`; el texto se inserta con `textContent`, `new Option` o CodeMirror. Sin `localStorage`, `window.open` ni `postMessage`.
+**Frontend**: no `innerHTML`/`eval`; text is inserted with `textContent`, `new Option` or CodeMirror. No `localStorage`, `window.open` or `postMessage`.
 
-## 7. Compatibilidad con Windows (bloquea la Fase 2)
+## 7. Windows compatibility (blocks Phase 2)
 
-| # | Problema | Cita |
+| # | Problem | Citation |
 |---|---|---|
-| W-1 | **`rg` no se resuelve.** `bundled()` solo reconoce `.app/Contents/` (macOS); en Windows usa `rg` del `PATH`, que no existe, aunque Orca trae `resources\ripgrep\win32-x64\rg.exe`. El error ENOENT no es el `code === 1` que se tolera, así que `sourceFiles` lanza, `matchDocument` falla y `attach` no puede vincular ningún archivo. | `src/project.ts:9-17,57-58`; `src/worker.ts:128` |
-| W-2 | `findJava` busca `bin/java` sin `.exe`: la setting `javaHome` se rechaza en Windows. | `src/runtime.ts:62,68,86` |
-| W-3 | Sin rama `win32` para descargar el JDK 25 (`os` solo `mac`/`linux`): hace falta un JDK 25 instalado y W-2 corregido. Con un JDK anterior en `JAVA_HOME` (`:94`) el servicio Java no arranca. | `src/runtime.ts:102-104` |
-| W-4 | Detección de Java 8 solo en macOS; en Windows hay que fijar `projectJavaHome` a mano. | `src/runtime.ts:130-133`; `orca-plugin.json:67` |
-| W-5 | `spawn(process.execPath, …)` asume un Node plano; si el worker corre bajo el binario de Orca/Electron, lanzaría otra instancia. **Verificar en la Fase 2.** | `src/web-language-server.ts:33` |
-| W-6 | `item.path.split('/')` en el selector de candidatos muestra la ruta completa con `\`. Cosmético. | `editor/main.ts:181` |
-| W-7 | Tests con symlinks (requieren Modo desarrollador o admin en Windows): fallarán sin eso, no por un problema de seguridad. | `src/git-review.test.ts:25`; `scripts/web-integration.ts:19` |
-| W-8 | Build para Node 22 (`target: 'node22'`) y README pide 22+. Requiere actualizar Node. | `scripts/build.mjs:9` |
+| W-1 | **`rg` is not resolved.** `bundled()` only recognizes `.app/Contents/` (macOS); on Windows it uses `rg` from the `PATH`, which does not exist, even though Orca ships `resources\ripgrep\win32-x64\rg.exe`. The ENOENT error is not the `code === 1` that is tolerated, so `sourceFiles` throws, `matchDocument` fails and `attach` cannot bind any file. | `src/project.ts:9-17,57-58`; `src/worker.ts:128` |
+| W-2 | `findJava` looks for `bin/java` without `.exe`: the `javaHome` setting is rejected on Windows. | `src/runtime.ts:62,68,86` |
+| W-3 | No `win32` branch to download JDK 25 (`os` only `mac`/`linux`): a JDK 25 must be installed and W-2 fixed. With an older JDK in `JAVA_HOME` (`:94`) the Java service does not start. | `src/runtime.ts:102-104` |
+| W-4 | Java 8 detection only on macOS; on Windows `projectJavaHome` must be set by hand. | `src/runtime.ts:130-133`; `orca-plugin.json:67` |
+| W-5 | `spawn(process.execPath, …)` assumes a plain Node; if the worker runs under the Orca/Electron binary, it would launch another instance. **Verify in Phase 2.** | `src/web-language-server.ts:33` |
+| W-6 | `item.path.split('/')` in the candidate selector shows the full path with `\`. Cosmetic. | `editor/main.ts:181` |
+| W-7 | Tests with symlinks (require Developer Mode or admin on Windows): they will fail without that, not because of a security problem. | `src/git-review.test.ts:25`; `scripts/web-integration.ts:19` |
+| W-8 | Build for Node 22 (`target: 'node22'`) and the README asks for 22+. Requires updating Node. | `scripts/build.mjs:9` |
 
-Funciona en Windows sin cambios: descarga y arranque de JDT LS (`config_win`, `src/language-server.ts:36`), `orca.exe` en el `PATH` (`execFile('orca')` lo resuelve), `git`, `tar.exe` de `System32`.
+Works on Windows without changes: JDT LS download and startup (`config_win`, `src/language-server.ts:36`), `orca.exe` on the `PATH` (`execFile('orca')` resolves it), `git`, `tar.exe` from `System32`.
 
-## 8. Cambios recomendados antes de instalar
+## 8. Recommended changes before installing
 
-Orden de prioridad:
+In priority order:
 
-1. **Fijar el SHA-256 de JDT LS** y contrastar el de Lombok con el publicado (H-03). Pinear Adoptium o exigir Java instalado (H-04).
-2. **Quitar `workspace:write`** (y evaluar `workspace:read`) del manifiesto (H-05).
-3. **Compuerta de confianza por workspace** antes de iniciar JDT LS, el servidor Vue/TS o crear snapshots con archivos de build (H-01, H-02). Mientras no exista: usar solo repos propios.
-4. **Corregir compatibilidad Windows** W-1, W-2, W-3 (y verificar W-5).
-5. Validar las settings de rutas y cerrar las claves escribibles desde el frame (H-09).
-6. Allowlist de raíces para lectura de archivos del LS (H-07).
-7. Entorno filtrado para JDT LS (H-06) y endurecimiento de `git` (H-11).
-8. Resolver la dependencia `git+ssh` (H-08).
+1. **Pin the JDT LS SHA-256** and compare Lombok's with the published one (H-03). Pin Adoptium or require an installed Java (H-04).
+2. **Remove `workspace:write`** (and evaluate `workspace:read`) from the manifest (H-05).
+3. **Per-workspace trust gate** before starting JDT LS, the Vue/TS server or creating snapshots with build files (H-01, H-02). Until it exists: use only your own repos.
+4. **Fix Windows compatibility** W-1, W-2, W-3 (and verify W-5).
+5. Validate the path settings and close the keys writable from the frame (H-09).
+6. Root allowlist for LS file reads (H-07).
+7. Filtered environment for JDT LS (H-06) and `git` hardening (H-11).
+8. Resolve the `git+ssh` dependency (H-08).
 
-## 9. Cómo se genera `dist/` (para regenerarlo y comparar)
+## 9. How `dist/` is generated (to regenerate it and compare)
 
 `npm run build` → `scripts/build.mjs`:
 
-1. `scripts/generate-syntax.mjs` genera `editor/vue-parser.ts` con Lezer desde `editor/vue-syntax.grammar` (el parser es código generado, no revisable a mano). Archivo versionado: tras el build, `git diff` debe quedar vacío.
-2. `scripts/generate-appearance.ts` (vía `node --import tsx`, `build.mjs:8`) escribe `themes/*.json` (versionados) y `dist/palette.css`.
-3. esbuild empaqueta `src/worker.ts` → `dist/worker.mjs` (ESM, Node 22, todos los paquetes incluidos, sin minificar; `build.mjs:9`) y `node --check` valida solo la sintaxis (`:10`).
-4. esbuild empaqueta `editor/main.ts` → `dist/editor.js` y `editor/review.ts` → `dist/review.js` (minificados, Chrome 130; `:11-12`).
-5. Copia HTML/CSS/plantilla (`:13-18`).
-6. **`dist/web-runtime/node_modules`**: se borra y se reconstruye copiando, desde el `node_modules` instalado, `@vue/language-server` y `typescript` con sus `dependencies` recursivas, sin `.map`, `.md`/`.yml` ni `.d.ts` (salvo en `typescript`) (`:19-54`). Es decir, es una copia de paquetes de npm; con `npm ci` reproducible debe coincidir byte a byte con lo commiteado.
-7. Escribe `THIRD-PARTY-NOTICES.txt` y copia la licencia de la gramática Vue (`:55-56`).
+1. `scripts/generate-syntax.mjs` generates `editor/vue-parser.ts` with Lezer from `editor/vue-syntax.grammar` (the parser is generated code, not reviewable by hand). Versioned file: after the build, `git diff` must be empty.
+2. `scripts/generate-appearance.ts` (via `node --import tsx`, `build.mjs:8`) writes `themes/*.json` (versioned) and `dist/palette.css`.
+3. esbuild bundles `src/worker.ts` → `dist/worker.mjs` (ESM, Node 22, all packages included, unminified; `build.mjs:9`) and `node --check` validates syntax only (`:10`).
+4. esbuild bundles `editor/main.ts` → `dist/editor.js` and `editor/review.ts` → `dist/review.js` (minified, Chrome 130; `:11-12`).
+5. Copies HTML/CSS/template (`:13-18`).
+6. **`dist/web-runtime/node_modules`**: it is deleted and rebuilt by copying, from the installed `node_modules`, `@vue/language-server` and `typescript` with their recursive `dependencies`, without `.map`, `.md`/`.yml` or `.d.ts` (except in `typescript`) (`:19-54`). That is, it is a copy of npm packages; with a reproducible `npm ci` it must match what is committed byte for byte.
+7. Writes `THIRD-PARTY-NOTICES.txt` and copies the Vue grammar license (`:55-56`).
 
-`npm run package` (`scripts/package.mjs:4-7`) copia `orca-plugin.json`, `README.md`, `dist`, `docs`, `LICENSE`, `syntaxes`, `themes` a `releases/jumplens-<versión>` (hay que renombrar en la Fase 2).
+`npm run package` (`scripts/package.mjs:4-7`) copies `orca-plugin.json`, `README.md`, `dist`, `docs`, `LICENSE`, `syntaxes`, `themes` to `releases/jumplens-<version>` (to be renamed in Phase 2).
 
-Comparación recomendada en la Fase 2: `git status`/`git diff --stat` sobre `dist/`, `themes/` y `editor/vue-parser.ts` tras `npm ci --ignore-scripts && npm run build`.
+Recommended comparison in Phase 2: `git status`/`git diff --stat` on `dist/`, `themes/` and `editor/vue-parser.ts` after `npm ci --ignore-scripts && npm run build`.
 
-## 9 bis. Estado de los hallazgos en la rama `own`
+## 9 bis. Status of the findings on the `own` branch
 
-| Hallazgo | Estado |
+| Finding | Status |
 |---|---|
-| H-01, H-02 (código del proyecto abierto) | **Pendiente.** Requiere compuerta de confianza; usar solo con repos propios. |
-| H-03 hash de JDT LS | **Corregido**: SHA-256 fijado en `src/runtime.ts` (verificado contra el archivo real de Eclipse). |
-| H-04 Adoptium | **Corregido**: build `jdk-25.0.5.1+2` fijado por plataforma con hash; ya no se consulta `api.adoptium.net`. Hash de Windows contrastado con el publicado por GitHub y con el archivo real. |
-| H-05 permisos | **Corregido y luego revertido a propósito.** Se quitaron `workspace:read`/`workspace:write` por no usarse. Después se volvieron a declarar porque ahora **sí se usan**: `workspace.readContext`/`workspace.list` (identificar el workspace en foco) y `editor.open` (abrir pestañas) reemplazan llamadas a la CLI de Orca, que cuestan ~1 s cada una (attach: 1.473 ms → 208 ms). La CLI queda como respaldo si la API falla. El worker ya es `trusted-worker`, así que el cambio es de consentimiento, no de poder real. |
-| H-06 entorno de JDT LS | **Corregido**: lista de variables permitidas (`childEnv`); el resto se pasa solo si se nombra en el setting `extraEnv`. También aplica al servidor Vue. |
-| H-07 lectura de archivos del LS | Pendiente. |
-| H-08 dependencia `git+ssh` | Verificado: `npm ci --ignore-scripts` la resuelve sin SSH. Sin cambios. |
-| H-09 settings sin validar | **Corregido**: `validateSettings` exige rutas absolutas a carpetas existentes antes de ejecutar nada. |
-| H-11 `git` | **Corregido**: `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv`, sin bloqueos ni prompts. |
-| W-1, W-2, W-3 (Windows) | **Corregidos.** W-5 sigue por verificar al instalar. |
+| H-01, H-02 (code from the opened project) | **Pending.** Requires a trust gate; use only with your own repos. |
+| H-03 JDT LS hash | **Fixed**: SHA-256 pinned in `src/runtime.ts` (verified against the real Eclipse file). |
+| H-04 Adoptium | **Fixed**: build `jdk-25.0.5.1+2` pinned per platform with hash; `api.adoptium.net` is no longer queried. The Windows hash was checked against the one published by GitHub and against the real file. |
+| H-05 permissions | **Fixed and then deliberately reverted.** `workspace:read`/`workspace:write` were removed for being unused. They were later declared again because they are **now used**: `workspace.readContext`/`workspace.list` (identify the focused workspace) and `editor.open` (open tabs) replace calls to the Orca CLI, which cost ~1 s each (attach: 1,473 ms → 208 ms). The CLI remains as a fallback if the API fails. The worker is already `trusted-worker`, so the change is about consent, not real power. |
+| H-06 JDT LS environment | **Fixed**: allowlist of variables (`childEnv`); the rest is passed only if named in the `extraEnv` setting. It also applies to the Vue server. |
+| H-07 LS file reads | Pending. |
+| H-08 `git+ssh` dependency | Verified: `npm ci --ignore-scripts` resolves it without SSH. No changes. |
+| H-09 unvalidated settings | **Fixed**: `validateSettings` requires absolute paths to existing folders before running anything. |
+| H-11 `git` | **Fixed**: `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv`, no locks or prompts. |
+| W-1, W-2, W-3 (Windows) | **Fixed.** W-5 is still to be verified on install. |
 
-## 10. Lo que no se pudo verificar sin ejecutar
+## 10. What could not be verified without executing
 
-- Si `process.execPath` en el worker de Orca es Node (W-5).
-- Qué red y qué CSP permite el frame `isolated` (H-07).
-- Si el servidor Vue/TS o JDT LS hacen conexiones inesperadas (observar tráfico).
-- Si `npm ci` resuelve la dependencia `git+ssh` (H-08).
-- Que `orca plugin check` acepte el manifiesto sin `workspace:write`/`workspace:read` y que `contributes.newFiles` (`orca-plugin.json:94-101`) siga funcionando sin ellos (H-05). La documentación de Orca no lista ninguna capability para `newFiles`, pero no se probó.
-- Que la CLI de Orca invocada desde el worker no dependa de las capabilities del plugin (es una inferencia: corre como proceso aparte con permisos del usuario, no vía la API del host).
+- Whether `process.execPath` in the Orca worker is Node (W-5).
+- What network and what CSP the `isolated` frame allows (H-07).
+- Whether the Vue/TS server or JDT LS make unexpected connections (observe traffic).
+- Whether `npm ci` resolves the `git+ssh` dependency (H-08).
+- Whether `orca plugin check` accepts the manifest without `workspace:write`/`workspace:read` and whether `contributes.newFiles` (`orca-plugin.json:94-101`) keeps working without them (H-05). Orca's documentation lists no capability for `newFiles`, but it was not tested.
+- Whether the Orca CLI invoked from the worker is independent of the plugin's capabilities (this is an inference: it runs as a separate process with the user's permissions, not via the host API).

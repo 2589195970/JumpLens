@@ -40,21 +40,21 @@ const RG = bundled('ripgrep', `${process.platform}-${process.arch}`, 'rg') ?? ((
 export async function activeWorkspace(): Promise<Workspace> {
   const { stdout } = await run(CLI, ['worktree', 'ps', '--limit', '10000', '--json'], { timeout: 12_000, maxBuffer: 16 * 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
-  if (!response.ok) throw new Error(response.error?.message ?? 'No se pudo leer el workspace de Orca');
+  if (!response.ok) throw new Error(response.error?.message ?? 'Could not read the Orca workspace');
   const active = response.result.worktrees.filter((row: { isActive: boolean }) => row.isActive);
-  if (active.length !== 1) throw new Error('Primero elegí en Orca el workspace del proyecto actual');
+  if (active.length !== 1) throw new Error('First select the workspace of the current project in Orca');
   const row = active[0];
-  if ((row.hostId && row.hostId !== 'local') || row.address?.environment !== 'local') throw new Error('La navegación de código solo funciona con workspaces locales');
-  if (!row.address?.worktree) throw new Error('La dirección del workspace actual no está disponible');
+  if ((row.hostId && row.hostId !== 'local') || row.address?.environment !== 'local') throw new Error('Code navigation only works with local workspaces');
+  if (!row.address?.worktree) throw new Error('The current workspace address is unavailable');
   return { root: await realpath(row.path), selector: row.address.worktree };
 }
 
 export async function workspaceBySelector(selector: string): Promise<Workspace> {
-  if (!selector || selector.length > 2000 || selector.includes('\0')) throw new Error('Identificador de workspace no válido');
+  if (!selector || selector.length > 2000 || selector.includes('\0')) throw new Error('Invalid workspace identifier');
   const { stdout } = await run(CLI, ['worktree', 'show', '--worktree', selector, '--json'], { timeout: 12_000, maxBuffer: 1024 * 1024, env: CLI_ENV });
   const response = JSON.parse(stdout);
   const row = response.result?.worktree;
-  if (!response.ok || !row || row.hostId && row.hostId !== 'local' || row.address?.environment !== 'local') throw new Error('El workspace local del lector de commits no está disponible');
+  if (!response.ok || !row || row.hostId && row.hostId !== 'local' || row.address?.environment !== 'local') throw new Error('The local workspace for the commit reader is unavailable');
   return { root: await realpath(row.path), selector: row.address.worktree };
 }
 
@@ -86,7 +86,7 @@ export async function matchDocument(root: string, text: string, exactOnly = fals
   const identity = sourceIdentity(text);
   const java = /^\s*(?:package\s+[\w.]+\s*;|import\s+(?:static\s+)?[\w.*]+\s*;|public\s+(?:(?:abstract|final|sealed)\s+)*(?:class|interface|enum|record)\s)/m.test(text);
   const files = await sourceFiles(root);
-  if (files.length > 50_000) throw new Error('El workspace tiene demasiados archivos de código; abrí un proyecto concreto y probá de nuevo');
+  if (files.length > 50_000) throw new Error('The workspace has too many source files; open a specific project and try again');
   const named = java && identity.names.length ? files.filter((file) => file.endsWith('.java') && identity.names.includes(path.basename(file, '.java'))) : files;
   const candidates = named.length ? named : files;
   const exact: string[] = [];
@@ -132,6 +132,6 @@ export async function projectRoot(file: string, workspaceRoot: string): Promise<
 
 export async function documentContext(file: string, workspace: Workspace): Promise<DocumentContext> {
   const canonical = await realpath(file);
-  if (!inside(workspace.root, canonical) || !sourceExtensions.includes(path.extname(canonical).slice(1))) throw new Error('Elegí un archivo Java, Vue o JS/TS dentro del workspace actual');
+  if (!inside(workspace.root, canonical) || !sourceExtensions.includes(path.extname(canonical).slice(1))) throw new Error('Choose a Java, Vue or JS/TS file inside the current workspace');
   return { uri: pathToFileURL(canonical).href, path: canonical, root: await projectRoot(canonical, workspace.root), workspace };
 }

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,13 @@ import { promisify } from 'node:util';
 import type { Progress, Settings } from './types';
 
 export const run = promisify(execFile);
+
+/** Windows' own bsdtar: a GNU tar earlier on PATH (Git, MSYS) reads `C:\…` as a remote host and fails. */
+export function systemTar(): string {
+  if (process.platform !== 'win32') return 'tar';
+  const file = path.join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows', 'System32', 'tar.exe');
+  return existsSync(file) ? file : 'tar';
+}
 export const CACHE = path.join(homedir(), '.cache', 'orca-java-navigation');
 export const JDT_VERSION = '1.63.0';
 const JDT_ARCHIVE = 'jdt-language-server-1.63.0-202610191322.tar.gz';
@@ -65,8 +72,8 @@ export async function validateSettings(settings: Settings): Promise<Settings> {
   for (const key of ['javaHome', 'projectJavaHome', 'languageServerHome'] as const) {
     const value = (settings as Record<string, unknown>)[key];
     if (value === undefined || value === null || value === '') continue;
-    if (typeof value !== 'string' || value.includes('\0') || !path.isAbsolute(value)) throw new Error(`El setting ${key} debe ser una ruta absoluta a una carpeta`);
-    if (!await stat(value).then((info) => info.isDirectory(), () => false)) throw new Error(`El setting ${key} no apunta a una carpeta existente: ${value}`);
+    if (typeof value !== 'string' || value.includes('\0') || !path.isAbsolute(value)) throw new Error(`Setting ${key} must be an absolute path to a folder`);
+    if (!await stat(value).then((info) => info.isDirectory(), () => false)) throw new Error(`Setting ${key} does not point to an existing folder: ${value}`);
     checked[key] = path.normalize(value);
   }
   return { ...checked, extraEnv: parseExtraEnv((settings as Record<string, unknown>).extraEnv).join(',') };
@@ -78,23 +85,23 @@ async function exists(file: string): Promise<boolean> {
 
 async function download(url: string, destination: string, sha256: string, progress: Progress): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(600_000) });
-  if (!response.ok || !response.body) throw new Error(`La descarga falló (HTTP ${response.status}): ${url}`);
+  if (!response.ok || !response.body) throw new Error(`Download failed (HTTP ${response.status}): ${url}`);
   const size = Number(response.headers.get('content-length'));
   const hash = createHash('sha256');
   let received = 0;
   let lastUpdate = 0;
   const meter = new Transform({ transform(chunk, _encoding, callback) {
     received += chunk.length;
-    if (received > 600 * 1024 * 1024) return callback(new Error('El archivo descargado supera el tamaño máximo permitido'));
+    if (received > 600 * 1024 * 1024) return callback(new Error('The downloaded file exceeds the maximum allowed size'));
     hash.update(chunk);
     if (Date.now() - lastUpdate > 1000) {
       lastUpdate = Date.now();
-      progress(`Descargando componentes de ejecución: ${Math.round(received / 1024 / 1024)} MB${size ? ` / ${Math.round(size / 1024 / 1024)} MB` : ''}`);
+      progress(`Downloading runtime components: ${Math.round(received / 1024 / 1024)} MB${size ? ` / ${Math.round(size / 1024 / 1024)} MB` : ''}`);
     }
     callback(null, chunk);
   }});
   await pipeline(Readable.fromWeb(response.body as never), meter, createWriteStream(destination, { flags: 'wx' }));
-  if (hash.digest('hex') !== sha256.toLowerCase()) throw new Error('Falló la verificación de la descarga; probá de nuevo');
+  if (hash.digest('hex') !== sha256.toLowerCase()) throw new Error('Download verification failed; please try again');
 }
 
 async function extract(url: string, checksum: string, destination: string, progress: Progress): Promise<void> {
@@ -104,9 +111,9 @@ async function extract(url: string, checksum: string, destination: string, progr
   await mkdir(staging, { recursive: true });
   try {
     await download(url, archive, checksum, progress);
-    progress('Verificación correcta; descomprimiendo componentes de ejecución…');
+    progress('Verification passed; extracting runtime components…');
     // No -z: tar detects .tar.gz and .zip (Temurin ships a zip on Windows) by content.
-    await run('tar', ['-xf', archive, '-C', staging], { timeout: 120_000 });
+    await run(systemTar(), ['-xf', archive, '-C', staging], { timeout: 120_000 });
     try { await rename(staging, destination); }
     catch (error) { if (!await exists(destination)) throw error; }
   } finally {
@@ -143,7 +150,7 @@ async function validJava(file: string): Promise<boolean> {
 async function ensureJava(settings: Settings, progress: Progress): Promise<string> {
   if (settings.javaHome) {
     const java = await findJava(settings.javaHome);
-    if (!java || !await validJava(java)) throw new Error('El JDK del servidor de lenguaje requiere Java 25 o superior; revisá los ajustes del plugin');
+    if (!java || !await validJava(java)) throw new Error('The language server JDK requires Java 25 or later; check the plugin settings');
     return java;
   }
   const cached = path.join(CACHE, 'jdk-25');
@@ -161,13 +168,13 @@ async function ensureJava(settings: Settings, progress: Progress): Promise<strin
   for (const java of candidates) if (java && await validJava(java)) return java;
   const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : process.platform === 'win32' ? 'windows' : null;
   const architecture = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x64' : null;
-  if (!os || !architecture) throw new Error('Indicá en los ajustes del plugin la carpeta de instalación de Java 25');
+  if (!os || !architecture) throw new Error('Set the Java 25 installation folder in the plugin settings');
   const build = TEMURIN[`${os}-${architecture}`];
-  if (!build) throw new Error('Indicá en los ajustes del plugin la carpeta de instalación de Java 25');
-  progress(`Primer uso: preparando el entorno de Java para el servicio de lenguaje (Temurin ${TEMURIN_RELEASE})…`);
+  if (!build) throw new Error('Set the Java 25 installation folder in the plugin settings');
+  progress(`First use: preparing the Java runtime for the language service (Temurin ${TEMURIN_RELEASE})…`);
   await extract(`${TEMURIN_BASE}${build.file}`, build.sha256, cached, progress);
   const java = await findJava(cached);
-  if (!java || !await validJava(java)) throw new Error('No se pudo instalar el entorno de ejecución de Java');
+  if (!java || !await validJava(java)) throw new Error('Failed to install the Java runtime');
   return java;
 }
 
@@ -176,8 +183,8 @@ export async function ensureRuntime(rawSettings: Settings = {}, progress: Progre
   const java = await ensureJava(settings, progress);
   const server = settings.languageServerHome || path.join(CACHE, `jdtls-${JDT_VERSION}`);
   if (!await exists(path.join(server, 'plugins'))) {
-    if (settings.languageServerHome) throw new Error('Falta la carpeta plugins en la carpeta de JDT LS; revisá los ajustes del plugin');
-    progress('Primer uso: preparando el servidor de lenguaje Java…');
+    if (settings.languageServerHome) throw new Error('The JDT LS folder is missing its plugins folder; check the plugin settings');
+    progress('First use: preparing the Java language server…');
     await extract(JDT_URL, JDT_SHA256, server, progress);
   }
   let projectJavaHome = settings.projectJavaHome;
@@ -193,18 +200,18 @@ export async function ensureRuntime(rawSettings: Settings = {}, progress: Progre
       const version = await run(path.join(projectJavaHome, `bin/${JAVA}`), ['-version'], { timeout: 10_000 });
       major = `${version.stderr}${version.stdout}`.match(/version "(1\.8|\d+)/)?.[1];
     }
-    if (!major) throw new Error('No se pudo identificar la versión del JDK del proyecto; revisá la carpeta del JDK del proyecto en los ajustes del plugin');
+    if (!major) throw new Error('Could not determine the project JDK version; check the project JDK folder in the plugin settings');
     projectJavaName = `JavaSE-${major}`;
   }
   const lombok = path.join(CACHE, 'lombok-1.18.42.jar');
   if (!await exists(lombok)) {
-    progress('Preparando el soporte de análisis de Lombok…');
+    progress('Preparing Lombok analysis support…');
     const temporary = `${lombok}.${randomUUID()}.part`;
     try {
       await download('https://repo.maven.apache.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar', temporary, LOMBOK_SHA256, progress);
       await rename(temporary, lombok);
     } finally { await rm(temporary, { force: true }); }
   }
-  progress('Entorno de Java listo');
+  progress('Java runtime ready');
   return { java, server, projectJavaHome, projectJavaName, lombok, extraEnv: parseExtraEnv(settings.extraEnv) };
 }

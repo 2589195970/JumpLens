@@ -1,5 +1,5 @@
-# JumpLens 代码与提交阅读
+# JumpLens Code and Commit Reading
 
-JumpLens 的源码编辑、候选预览与 Git 提交阅读共享符号分类和配色。Java 原生差异视图通过插件语法贡献识别类、方法、注解与常量；JumpLens 提交阅读提供同版本的语言服务分析与只读导航。
+JumpLens's source editing, candidate previews and Git commit reading share symbol classification and palettes. The native Java diff view recognizes classes, methods, annotations and constants through the plugin's grammar contribution; the JumpLens commit reader provides same-version language service analysis and read-only navigation.
 
-范围包括 One Dark／IDEA 风格、Java 语义 token、提交文件列表与并排差异、仓库和版本身份、历史源码预览，以及构建和本机 Orca 验收。
+The scope includes the One Dark / IDEA style, Java semantic tokens, the commit file list and side-by-side diff, repository and version identity, historical source previews, and build and local Orca acceptance.

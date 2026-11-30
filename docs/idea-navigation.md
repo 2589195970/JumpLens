@@ -1,98 +1,98 @@
-# JumpLens 代码导航交互规范
+# JumpLens Code Navigation Interaction Specification
 
-## 目标与依据
+## Goals and Basis
 
-Java 导航覆盖符号解析、候选选择、源码预览、文件定位与位置历史。声明、类型和实现使用各自的导航命令。[IDEA 源码导航](https://www.jetbrains.com/help/idea/navigating-through-the-source-code.html)
+Java navigation covers symbol resolution, candidate selection, source preview, file location and position history. Declaration, type and implementation each use their own navigation command. [IDEA source navigation](https://www.jetbrains.com/help/idea/navigating-through-the-source-code.html)
 
-代码引用依据语言语义解析，包含包、导入、作用域、接收者类型和方法签名。解析失败与存在多个有效目标分别处理。[IntelliJ PSI References](https://plugins.jetbrains.com/docs/intellij/psi-references.html)
+Code references are resolved by language semantics, including packages, imports, scopes, receiver types and method signatures. Resolution failure and the presence of multiple valid targets are handled separately. [IntelliJ PSI References](https://plugins.jetbrains.com/docs/intellij/psi-references.html)
 
-## 名称相同的处理规则
+## Handling of Identical Names
 
-| 场景 | 行为 |
+| Scenario | Behavior |
 | --- | --- |
-| 不同包具有同名类，当前引用可解析 | 进入当前引用对应的声明 |
-| 相同方法名存在不同参数签名 | 按参数与接收者类型解析 |
-| 接口或父类具有多个实现 | 展示全部合法实现供选择 |
-| 用户按名称查找源码文件 | 展示相同名称的文件，并显示工程路径 |
-| 当前文档的物理路径匹配不唯一 | 显示文件身份候选，确认后建立分析上下文 |
-| 工程分析未就绪或引用无法解析 | 展示原因与重试入口 |
+| Classes with the same name in different packages, current reference resolvable | Go to the declaration the current reference points to |
+| Same method name with different parameter signatures | Resolve by parameter and receiver types |
+| Interface or superclass with multiple implementations | Show all valid implementations to choose from |
+| User searches for a source file by name | Show files with the same name, with their project paths |
+| Physical path match of the current document is not unique | Show file identity candidates; after confirmation, establish the analysis context |
+| Project analysis not ready or reference unresolvable | Show the reason and a retry entry |
 
-类、文件与符号的名称搜索具有不同入口和范围。[IDEA Search Everywhere](https://www.jetbrains.com/help/idea/searching-everywhere.html)
+Name search for classes, files and symbols has different entry points and scopes. [IDEA Search Everywhere](https://www.jetbrains.com/help/idea/searching-everywhere.html)
 
-## 候选选择
+## Candidate Selection
 
-候选行显示符号或文件名、包名、工程路径及行号。方法候选同时显示源码中的签名。不同工程与源码根中的候选保持独立身份。
+A candidate row shows the symbol or file name, package name, project path and line number. Method candidates also show the signature from the source. Candidates from different projects and source roots keep independent identities.
 
-输入名称、包名或路径可筛选候选；上下键切换候选，Enter 打开，Esc 关闭并恢复编辑器焦点。筛选支持大小写不敏感的名称匹配和 CamelCase 缩写。[IDEA Speed Search](https://www.jetbrains.com/help/idea/speed-search-in-the-tool-windows.html)
+Type a name, package name or path to filter candidates; the up/down keys switch candidates, Enter opens, and Esc closes and restores editor focus. Filtering supports case-insensitive name matching and CamelCase abbreviations. [IDEA Speed Search](https://www.jetbrains.com/help/idea/speed-search-in-the-tool-windows.html)
 
-选中候选时按目标语言展示带语法高亮的只读源码预览。预览不改变原文件、原光标与导航历史；确认打开才记录导航。快速定义用于在当前代码位置查看目标源码。[IDEA 快速定义](https://www.jetbrains.com/help/idea/viewing-definition.html)
+When a candidate is selected, a read-only source preview with syntax highlighting for the target language is shown. The preview does not change the original file, the original cursor or the navigation history; navigation is recorded only when opening is confirmed. Quick definition is used to view the target source at the current code position. [IDEA Quick Definition](https://www.jetbrains.com/help/idea/viewing-definition.html)
 
-引用结果按文件组织，展示调用位置与代码上下文。[IDEA Find Usages](https://www.jetbrains.com/help/idea/find-highlight-usages.html)
+Reference results are organized by file, showing the call site and its code context. [IDEA Find Usages](https://www.jetbrains.com/help/idea/find-highlight-usages.html)
 
-## 导航操作
+## Navigation Actions
 
-- 声明：从调用、类型使用或字段使用定位声明。
-- 实现：从接口、抽象方法或可覆盖方法列出实现。
-- 类型：从变量、字段或方法定位其类型。
-- 快速定义：在只读预览中查看声明。
-- 引用：列出当前符号的使用位置。
-- 文件：按名称、路径或 CamelCase 缩写定位源码文件。
-- 返回与前进：恢复文件、光标选区与滚动位置。
+- Declaration: locate the declaration from a call, type usage or field usage.
+- Implementation: list implementations from an interface, abstract method or overridable method.
+- Type: locate the type of a variable, field or method.
+- Quick definition: view the declaration in a read-only preview.
+- References: list the usage locations of the current symbol.
+- File: locate source files by name, path or CamelCase abbreviation.
+- Back and forward: restore the file, cursor selection and scroll position.
 
-IDEA 的位置导航与近期位置服务于跨文件返回和代码上下文恢复。[IDEA 最近文件与位置](https://www.jetbrains.com/help/idea/recent-files-and-changes.html)
+IDEA's position navigation and recent locations serve cross-file return and code context restoration. [IDEA Recent files and locations](https://www.jetbrains.com/help/idea/recent-files-and-changes.html)
 
-## 扩展导航范围
+## Extended Navigation Scope
 
-| 能力 | 交互与验收范围 |
+| Capability | Interaction and acceptance scope |
 | --- | --- |
-| 父类与父方法 | 从覆盖方法进入父声明，支持多个父接口 |
-| 类与方法层次 | 展示继承、实现和调用关系，并可继续导航 |
-| 文件结构 | 筛选当前类、字段与方法，定位成员 |
-| 最近文件与位置 | 按近期访问筛选文件和代码片段 |
-| 编辑器边栏标记 | 展示覆盖、实现及引用入口 |
-| 按住修饰键悬停 | 为可导航符号显示链接与定义信息 |
-| 项目范围与依赖范围 | 在查找类、文件和引用时明确作用范围 |
-| 框架关联 | 按 Spring、MyBatis 等框架分别提供关系解析 |
+| Superclasses and super methods | Go from an overriding method to the parent declaration; multiple parent interfaces supported |
+| Class and method hierarchy | Show inheritance, implementation and call relationships, with further navigation |
+| File structure | Filter the current class's fields and methods and locate members |
+| Recent files and locations | Filter files and code snippets by recent access |
+| Editor gutter markers | Show entry points for overrides, implementations and references |
+| Hover with modifier key held | Show a link and definition information for navigable symbols |
+| Project scope and dependency scope | Make the scope explicit when finding classes, files and references |
+| Framework association | Provide relationship resolution separately for frameworks such as Spring and MyBatis |
 
-父方法、继承标记与成员结构来自 [IDEA 源码导航](https://www.jetbrains.com/help/idea/navigating-through-the-source-code.html)。调用与类型层次使用 [IDEA Source code hierarchy](https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html)；最近位置使用前述位置导航规则。
+Super methods, inheritance markers and member structure come from [IDEA source navigation](https://www.jetbrains.com/help/idea/navigating-through-the-source-code.html). Call and type hierarchies use [IDEA Source code hierarchy](https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html); recent locations use the position navigation rules above.
 
-## 基础编辑
+## Basic Editing
 
-导航编辑器同时提供 Java、Vue 与 JS/TS 语法颜色及 Vue 内嵌 CSS、SCSS、Sass 高亮、行号、代码折叠、括号匹配与补全、Java 四空格、前端语言两空格的 Tab 缩进、搜索、替换、撤销与重做。保存和外部修改冲突使用 Orca 文档会话。
+The navigation editor provides Java, Vue and JS/TS syntax colors, embedded CSS, SCSS and Sass highlighting in Vue, line numbers, code folding, bracket matching and completion, Tab indentation (four spaces for Java, two for frontend languages), search, replace, undo and redo. Saving and external-modification conflicts use Orca's document session.
 
-## 验收场景
+## Acceptance Scenarios
 
-| 场景 | 验收结果 |
+| Scenario | Acceptance result |
 | --- | --- |
-| 两个包均有 UserService | 根据 import 进入正确声明 |
-| 两个目录均有 UserService.java | 文件搜索展示完整区别，可筛选后选择 |
-| 三个类实现同一接口 | 实现列表展示三项，可预览并确认 |
-| 同名方法参数分别为 int 与 String | 各自定位正确重载 |
-| 编辑器内容尚未保存 | 查询与预览使用当前缓冲区 |
-| 切换候选但尚未确认 | 原文件与光标保持原位置 |
-| 关闭候选窗口 | 编辑器恢复焦点 |
-| A → B → C，再返回两次 | 恢复 B、A 的原光标与滚动位置 |
-| 后退后发起新跳转 | 前进分支按新的导航路径更新 |
-| 相同内容存在于两个工作区 | 不混用工作区索引与文档绑定 |
-| 编辑期间异步查询返回 | 丢弃过期候选 |
-| 目标来自 JDK 或第三方库 | 以只读源码或反编译内容展示 |
+| Two packages both have UserService | Go to the correct declaration according to the import |
+| Two directories both have UserService.java | File search shows the complete difference; can filter and select |
+| Three classes implement the same interface | The implementation list shows three items, which can be previewed and confirmed |
+| Methods with the same name taking int and String | Each locates the correct overload |
+| Editor content not yet saved | Queries and previews use the current buffer |
+| Switch candidates without confirming | The original file and cursor stay in place |
+| Close the candidate window | The editor regains focus |
+| A → B → C, then go back twice | Restore the original cursor and scroll positions of B and A |
+| Start a new jump after going back | The forward branch is updated to the new navigation path |
+| Same content exists in two workspaces | Workspace indexes and document bindings are not mixed |
+| Async query returns during editing | Stale candidates are discarded |
+| Target is from the JDK or a third-party library | Shown as read-only source or decompiled content |
 
-## 语言与主题
+## Languages and Themes
 
-Java 使用 JDT LS；Vue 与 JS/TS 使用 Vue 语言服务的独立 TypeScript 模式。语言服务按语言类别和工程根目录隔离，导航历史按工作区共享。JS/TS 读取 tsconfig/jsconfig 的导入与别名配置，Vue 模板、脚本和组件由语言服务映射到物理源码。Vue 2 Options API 还提供当前组件模板成员的作用域解析。
+Java uses JDT LS; Vue and JS/TS use the Vue language service in standalone TypeScript mode. Language services are isolated by language category and project root, while navigation history is shared per workspace. JS/TS reads the import and alias configuration from tsconfig/jsconfig, and Vue templates, scripts and components are mapped to physical sources by the language service. Vue 2 Options API additionally provides scope resolution for the members of the current component's template.
 
-候选窗口沿用 ShiftLens 的搜索栏、通栏选中态和源码分区。界面使用 Orca 当前主题的颜色变量，代码使用所选 One Dark／IDEA Dark 调色板。主编辑器、候选和提交阅读共享类、方法、字段、参数、局部变量、常量与注解类别。Java 语言服务返回语义 token，编辑后按文档版本丢弃过期结果。主题更新保持当前文档、选区、滚动位置、候选查询与预览。
+The candidate window reuses ShiftLens's search bar, full-width selection state and source split. The UI uses the current Orca theme's color variables, and code uses the selected One Dark / IDEA Dark palette. The main editor, candidates and commit reader share the categories class, method, field, parameter, local variable, constant and annotation. The Java language service returns semantic tokens, and stale results are discarded by document version after edits. Theme updates preserve the current document, selection, scroll position, candidate query and preview.
 
-## Orca 接入边界
+## Orca Integration Boundary
 
-当前 Orca 插件文档接口提供内容和版本，文件路径通过工作区匹配确认。此处的文档身份确认独立于 Java 符号解析。IDEA 具备直接的文档与工程身份；插件要达到相同的自动绑定能力，需要宿主提供稳定的文档 URI 与工作区标识。
+The current Orca plugin document API provides content and version, and the file path is confirmed through workspace matching. This document identity confirmation is independent of Java symbol resolution. IDEA has direct document and project identity; for the plugin to reach the same automatic binding capability, the host needs to provide a stable document URI and workspace identifier.
 
-## 提交版本与只读导航
+## Commit Versions and Read-only Navigation
 
-提交阅读通过 `.jumplens-review` 绑定工作区、仓库、完整 commit 和文件路径。左侧读取第一父提交，右侧读取本次提交；根提交、新增、删除、重命名分别保留实际存在的提交侧。
+Commit reading binds the workspace, repository, full commit and file path through `.jumplens-review`. The left side reads the first parent commit and the right side reads this commit; for root commits, additions, deletions and renames, the commit side that actually exists is kept.
 
-每侧语义分析使用该 commit 的独立源码缓存与语言服务工程。定义以同版本只读源码预览展示，关闭后返回差异位置。源码文件不经过编辑器保存接口；阅读位置通过阅读描述文件保存。切换提交或文件时，正在返回的旧分析和预览结果失效。
+Semantic analysis on each side uses that commit's separate source cache and language-service project. Definitions are shown as same-version read-only source previews, and closing returns to the diff position. Source files do not go through the editor's save interface; the reading position is stored in the reading descriptor file. When switching commits or files, old analysis and preview results still in flight are invalidated.
 
-原生 Orca Git 差异使用插件贡献的 Java TextMate 语法和同名编辑器主题；JumpLens 自有编辑器负责完整语义着色和历史定义预览。
+Native Orca Git diffs use the plugin-contributed Java TextMate grammar and editor theme of the same name; the JumpLens editor is responsible for full semantic coloring and historical definition previews.
 
-Spring Bean、Mapper/XML 和运行时反射导航需要额外框架语义支持。按各自能力独立验收。
+Spring Bean, Mapper/XML and runtime reflection navigation need additional framework semantic support, and are accepted independently by their respective capabilities.

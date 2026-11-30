@@ -50,12 +50,12 @@ test('path settings must be absolute existing folders before anything is execute
     assert.deepEqual(await validateSettings({ javaHome: '' }), { extraEnv: '' });
     assert.equal((await validateSettings({ javaHome: folder, extraEnv: 'A_B, C' })).javaHome, path.normalize(folder));
     assert.equal((await validateSettings({ extraEnv: 'A_B, C' })).extraEnv, 'A_B,C');
-    await assert.rejects(validateSettings({ javaHome: 'relative/jdk' }), /ruta absoluta/);
-    await assert.rejects(validateSettings({ languageServerHome: path.join(folder, 'missing') }), /carpeta existente/);
+    await assert.rejects(validateSettings({ javaHome: 'relative/jdk' }), /absolute path/);
+    await assert.rejects(validateSettings({ languageServerHome: path.join(folder, 'missing') }), /existing folder/);
     const file = path.join(folder, 'file.txt');
     await writeFile(file, 'x');
-    await assert.rejects(validateSettings({ projectJavaHome: file }), /carpeta existente/);
-    await assert.rejects(validateSettings({ javaHome: `${folder}\0` }), /ruta absoluta/);
-    await assert.rejects(validateSettings({ javaHome: 123 as unknown as string }), /ruta absoluta/);
+    await assert.rejects(validateSettings({ projectJavaHome: file }), /existing folder/);
+    await assert.rejects(validateSettings({ javaHome: `${folder}\0` }), /absolute path/);
+    await assert.rejects(validateSettings({ javaHome: 123 as unknown as string }), /absolute path/);
   } finally { await rm(folder, { recursive: true, force: true }); }
 });

@@ -69,13 +69,13 @@ test('a repository cannot redirect the write through symbolic links', async (t) 
     // 2) a folder on the way is a link to somewhere else
     const hijacked = path.join(workspace, '.orcaj', 'sources', 'evil.jar');
     await symlink(outside, hijacked, 'junction');
-    await assert.rejects(writeLibrarySource(workspace, path.join(hijacked, 'pkg', 'Evil.java'), 'class Evil {}'), /enlace simbólico|carpeta normal/);
+    await assert.rejects(writeLibrarySource(workspace, path.join(hijacked, 'pkg', 'Evil.java'), 'class Evil {}'), /symbolic link|regular directory/);
     assert.deepEqual(await readdir(outside), ['precious.txt'], 'nothing was created outside the workspace');
     // 3) .orcaj itself is a link
     const other = await mkdtemp(path.join(tmpdir(), 'orcaj-link-ws2-'));
     try {
       await symlink(outside, path.join(other, '.orcaj'), 'junction');
-      await assert.rejects(writeLibrarySource(other, path.join(other, '.orcaj', 'sources', 'x', 'C.java'), 'class C {}'), /enlace simbólico|carpeta normal/);
+      await assert.rejects(writeLibrarySource(other, path.join(other, '.orcaj', 'sources', 'x', 'C.java'), 'class C {}'), /symbolic link|regular directory/);
       assert.deepEqual(await readdir(outside), ['precious.txt']);
     } finally { await rm(other, { recursive: true, force: true }); }
   } finally {

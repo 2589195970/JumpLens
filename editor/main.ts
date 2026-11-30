@@ -12,6 +12,17 @@ import { TargetPicker, type PickerItem } from './picker';
 import { targetKey } from '../src/candidates';
 import { errorMessage, SESSION_LOST, type NavigationKind, type Range, type SourcePreview, type Target, type Viewport } from '../src/types';
 
+// Load timeline (ms since the frame started navigating), sent with the first attach to see where opening a file spends its time.
+const marks: Record<string, number> = { script: Math.round(performance.now()) };
+// Browser timings of this frame's own load: when the HTML arrived and how long fetching each of our files took.
+{
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (navigation) Object.assign(marks, { htmlStart: Math.round(navigation.requestStart), htmlEnd: Math.round(navigation.responseEnd), domInteractive: Math.round(navigation.domInteractive) });
+  for (const entry of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+    const name = entry.name.split('/').pop()?.split('?')[0] ?? '';
+    if (/\.(js|css)$/.test(name)) marks[`${name}:${Math.round(entry.startTime)}-${Math.round(entry.responseEnd)}`] = Math.round(entry.transferSize || entry.encodedBodySize || 0);
+  }
+}
 const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 for (const target of Array.from(document.querySelectorAll<HTMLElement>('[data-icon]'))) target.prepend(icon(target.dataset.icon as IconName));
 const more = element<HTMLDetailsElement>('more-actions');
@@ -25,6 +36,12 @@ let uri = '';
 let displayedUri = '';
 let connected = false;
 let busy = false;
+/** Loading bar in the footer: identifying the file, the language server starting or analyzing, or a navigation running. */
+let connecting = false;
+let serverReady = false;
+function showLoading(): void {
+  element('status').classList.toggle('loading', connecting || busy || (connected && !serverReady));
+}
 let requestId = 0;
 let activeRequest: AbortController | undefined;
 let synchronize: ReturnType<typeof setTimeout> | undefined;
@@ -60,6 +77,7 @@ async function request<T>(name: string, input: unknown = {}, signal?: AbortSigna
   }
 }
 function enabled(): void {
+  showLoading();
   for (const button of buttons) button.disabled = !connected || busy;
   if (busy) { element<HTMLButtonElement>('back').disabled = true; element<HTMLButtonElement>('forward').disabled = true; }
 }
@@ -104,7 +122,9 @@ function reveal(range: Range, editor = view, scroll?: Viewport, done?: () => voi
 }
 
 const doc = await start();
+marks.document = Math.round(performance.now());
 await setupPalette(element<HTMLSelectElement>('syntax-palette'));
+marks.palette = Math.round(performance.now());
 if (/^\s*<(?:template|script|style)\b/m.test(doc.value)) language = 'vue';
 else if (/^\s*(?:import\s+.+['"]|export\s|(?:const|let)\s)/m.test(doc.value)) language = 'typescript';
 element('language-name').textContent = languageName(language);
@@ -113,7 +133,7 @@ function createState(text: string): EditorState {
   return EditorState.create({
     doc: text,
     extensions: [languageMode.of(codeEditor(language)), semanticMode.of([]), theme, editMode.of(EditorState.readOnly.of(doc.readOnly)),
-      EditorView.contentAttributes.of({ 'aria-label': 'Código', spellcheck: 'false' }),
+      EditorView.contentAttributes.of({ 'aria-label': 'Code', spellcheck: 'false' }),
       ctrlLink((from, signal) => request<{ ok: boolean }>('probe', { position: position(from) }, signal).then((result) => result.ok), linkableAt),
       Prec.highest(keymap.of([
         { key: 'Mod-b', run: () => { void navigate('definition'); return true; } },
@@ -156,6 +176,7 @@ function createState(text: string): EditorState {
   });
 }
 const view = new EditorView({ parent: element('editor'), state: createState(doc.value) });
+marks.view = Math.round(performance.now());
 doc.onReplace((text) => {
   picker?.close();
   activeRequest?.abort();
@@ -181,20 +202,21 @@ doc.onReplace((text) => {
 
 async function connect(chosenPath?: string): Promise<void> {
   const version = ++bindingVersion;
-  status('Identificando el archivo actual…');
+  status('Identifying the current file…');
+  connecting = true; serverReady = false; showLoading();
   try {
-    const result = await request<{ uri?: string; path?: string; root?: string; selection?: Range; viewport?: Viewport; navigationId?: number; candidates?: { path: string; label: string }[] }>('attach', { text: doc.value, readOnly: doc.readOnly, ...(chosenPath ? { path: chosenPath } : {}) });
+    const result = await request<{ uri?: string; path?: string; root?: string; selection?: Range; viewport?: Viewport; navigationId?: number; candidates?: { path: string; label: string }[] }>('attach', { text: doc.value, readOnly: doc.readOnly, loadedMs: Math.round(performance.now()), marks, ...(chosenPath ? { path: chosenPath } : {}) });
     if (version !== bindingVersion) return;
     if (result.candidates) {
       picker?.close();
-      picker = new TargetPicker({ title: 'Elegir la ruta del archivo actual', onClose: () => view.focus(), onError: (error) => status(errorMessage(error), true), items: result.candidates.map((item) => ({
-        id: item.path, title: item.path.split('/').pop()!, context: item.label, detail: 'El contenido del documento coincide con varios archivos del proyecto',
+      picker = new TargetPicker({ title: 'Choose the current file path', onClose: () => view.focus(), onError: (error) => status(errorMessage(error), true), items: result.candidates.map((item) => ({
+        id: item.path, title: item.path.split('/').pop()!, context: item.label, detail: 'The document content matches several project files',
         preview: (signal) => request<SourcePreview>('preview-source', { path: item.path }, signal), choose: () => connect(item.path)
       })) });
-      status('Hay varios archivos con el mismo nombre: elegí la ruta del archivo actual');
+      status('Several files share this name: choose the current file path');
       return;
     }
-    if (!result.uri || !result.path) throw new Error('No se pudo identificar el archivo actual');
+    if (!result.uri || !result.path) throw new Error('Could not identify the current file');
     uri = result.uri;
     language = languageForPath(result.path);
     const cached = fileStates.get(uri);
@@ -209,15 +231,16 @@ async function connect(chosenPath?: string): Promise<void> {
     // Copies of JDK/library classes (written by the plugin under .orcaj/sources) are never editable.
     const librarySource = /[\\/]\.orcaj[\\/]sources[\\/]/.test(result.path);
     view.dispatch({ effects: editMode.reconfigure(EditorState.readOnly.of(doc.readOnly || librarySource)) });
-    element('language-name').textContent = librarySource ? `${languageName(language)} · solo lectura` : languageName(language);
+    element('language-name').textContent = librarySource ? `${languageName(language)} · read-only` : languageName(language);
     connected = true;
     enabled();
     element('path').textContent = `\u200e${result.path}`;
     element('path').title = result.path;
-    status(`${languageName(language)} · ${librarySource ? 'Fuente de biblioteca, solo lectura' : 'Conectado'}`);
+    status(`${languageName(language)} · ${librarySource ? 'Library source, read-only' : 'Connected'}`);
     if (result.selection) reveal(result.selection, view, result.viewport, () => { void request('reveal-done', { uri: result.uri, navigationId: result.navigationId }).catch(() => {}); });
     await updateHistory();
   } catch (error) { if (version === bindingVersion) status(errorMessage(error), true); }
+  finally { if (version === bindingVersion) { connecting = false; showLoading(); } }
 }
 
 function candidate(target: Target, previewOnly = false, grouped = false): PickerItem {
@@ -235,7 +258,7 @@ function candidate(target: Target, previewOnly = false, grouped = false): Picker
 function findFile(): void {
   if (!connected || busy) return;
   picker?.close();
-  picker = new TargetPicker({ title: 'Archivos', onClose: () => view.focus(), onError: (error) => status(errorMessage(error), true), load: async (query, signal) => {
+  picker = new TargetPicker({ title: 'Files', onClose: () => view.focus(), onError: (error) => status(errorMessage(error), true), load: async (query, signal) => {
     const result = await request<{ targets: Target[]; total: number }>('files', { query }, signal);
     return { items: result.targets.map((target) => candidate(target)), total: result.total };
   } });
@@ -249,18 +272,18 @@ async function navigate(kind: NavigationKind, previewOnly = false): Promise<void
   activeRequest = controller;
   const id = ++requestId;
   busy = true; enabled();
-  status(kind === 'references' ? 'Buscando referencias…' : kind === 'implementation' ? 'Buscando implementaciones…' : 'Buscando la definición…');
+  status(kind === 'references' ? 'Finding references…' : kind === 'implementation' ? 'Finding implementations…' : 'Finding definition…');
   try {
     const result = await request<{ targets: Target[]; kind: NavigationKind }>('navigate', { text: view.state.doc.toString(), position: position(view.state.selection.main.head), kind }, controller.signal);
     if (id !== requestId || controller.signal.aborted) return;
-    if (!result.targets.length) { status('No se encontraron resultados. Si el proyecto se está analizando por primera vez, probá de nuevo en un momento'); return; }
+    if (!result.targets.length) { status('No results found. If the project is being analyzed for the first time, try again in a moment'); return; }
     const effective = result.kind ?? kind;
     if (result.targets.length === 1 && effective !== 'references') { await openTarget(result.targets[0], previewOnly); return; }
-    const title = effective === 'references' ? 'referencias' : effective === 'implementation' ? 'implementaciones' : effective === 'typeDefinition' ? 'tipos' : 'declaraciones';
+    const title = effective === 'references' ? 'references' : effective === 'implementation' ? 'implementations' : effective === 'typeDefinition' ? 'types' : 'declarations';
     const targets = effective === 'references' ? [...result.targets].sort((a, b) => a.label.localeCompare(b.label) || a.range.start.line - b.range.start.line) : result.targets;
     picker?.close();
-    picker = new TargetPicker({ title: `Elegir entre ${title}`, onClose: () => view.focus(), items: targets.map((target) => candidate(target, previewOnly, effective === 'references')), onError: (error) => status(errorMessage(error), true) });
-    status(`Se encontraron ${result.targets.length}: ${title}`);
+    picker = new TargetPicker({ title: `Choose from ${title}`, onClose: () => view.focus(), items: targets.map((target) => candidate(target, previewOnly, effective === 'references')), onError: (error) => status(errorMessage(error), true) });
+    status(`Found ${result.targets.length} ${title}`);
   } catch (error) { if (!controller.signal.aborted) status(errorMessage(error), true); }
   finally {
     if (activeRequest === controller) {
@@ -281,11 +304,11 @@ async function openTarget(target: Target, previewOnly = false): Promise<void> {
     virtualView?.destroy();
     virtualMode(true);
     element('virtual-title').textContent = result.label ?? target.label;
-    virtualView = new EditorView({ parent: element('virtual-editor'), doc: result.text ?? '', extensions: [codeEditor(languageForPath(result.label ?? target.label)), theme, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Código de dependencia de solo lectura' })] });
+    virtualView = new EditorView({ parent: element('virtual-editor'), doc: result.text ?? '', extensions: [codeEditor(languageForPath(result.label ?? target.label)), theme, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Read-only dependency source' })] });
     reveal(result.range ?? target.range, virtualView);
     element('close-virtual').focus();
   } else if (target.uri === uri) reveal(target.range);
-  status('Destino ubicado');
+  status('Target located');
   await updateHistory();
 }
 
@@ -325,9 +348,10 @@ document.addEventListener('keydown', (event) => {
   }
 });
 element('reconnect').addEventListener('click', () => {
-  status('Reconectando…');
-  void connect().then(async () => { if (connected) { await request('restart'); status(`${languageName(language)} · Reconectado`); } }).catch((error) => status(errorMessage(error), true));
+  status('Reconnecting…');
+  void connect().then(async () => { if (connected) { await request('restart'); status(`${languageName(language)} · Reconnected`); } }).catch((error) => status(errorMessage(error), true));
 });
+orca.plugin.on('server-state', (data) => { const state = data as { ready?: boolean; failed?: boolean }; serverReady = !!state.ready || !!state.failed; showLoading(); });
 orca.plugin.on('progress', (data) => { const message = (data as { message?: string }).message; if (message && !busy) status(message); });
 orca.plugin.on('reveal', (data) => { const value = data as { uri: string; range: Range; viewport?: Viewport; navigationId?: number }; if (value.uri === uri) { reveal(value.range, view, value.viewport, () => { void request('reveal-done', { uri: value.uri, navigationId: value.navigationId }).catch(() => {}); }); void updateHistory(); } });
 orca.plugin.on('history', () => { void updateHistory().catch(() => {}); });

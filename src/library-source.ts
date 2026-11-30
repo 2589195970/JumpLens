@@ -45,15 +45,15 @@ const within = (root: string, target: string): boolean => {
  * that ships `.orcaj/sources` as a link must not be able to redirect the write somewhere else.
  */
 async function ensurePlainDirectory(root: string, directory: string): Promise<void> {
-  if (!within(root, directory)) throw new Error('La carpeta de fuentes queda fuera del workspace');
+  if (!within(root, directory)) throw new Error('The sources folder is outside the workspace');
   let current = root;
   for (const part of path.relative(root, directory).split(path.sep).filter(Boolean)) {
     current = path.join(current, part);
     const info = await lstat(current).catch(() => undefined);
     if (!info) await mkdir(current);
-    else if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`${current} no es una carpeta normal (¿enlace simbólico?); no se escribe ahí`);
+    else if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`${current} is not a regular directory (symbolic link?); not writing there`);
   }
-  if (!within(await realpath(root), await realpath(directory))) throw new Error('La carpeta de fuentes resuelve fuera del workspace');
+  if (!within(await realpath(root), await realpath(directory))) throw new Error('The sources folder resolves outside the workspace');
 }
 
 /**

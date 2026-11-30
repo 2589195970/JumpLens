@@ -1,6 +1,6 @@
-- [x] 共享符号类别、调色板与原生 Java 语法贡献
-- [x] Java 语义 token 与源码编辑器叠加
-- [x] Git 仓库、提交、文件和历史源码缓存
-- [x] 只读提交阅读、双侧分析与同版本预览
-- [x] 文档、版本、单元测试、构建与插件检查
-- [x] 本机安装与真实提交页面验收
+- [x] Shared symbol categories, palettes and native Java grammar contribution
+- [x] Java semantic tokens and overlay on the source editor
+- [x] Git repositories, commits, files and historical source cache
+- [x] Read-only commit reading, two-sided analysis and same-version preview
+- [x] Documentation, version, unit tests, build and plugin checks
+- [x] Local installation and acceptance on a real commit page

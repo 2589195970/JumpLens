@@ -11,3 +11,7 @@
 @media(max-width:600px){.file-search kbd{display:none}.status .path{display:none}.status .language-name{margin-left:auto}}@media(max-width:420px){.toolbar{padding:0 5px;gap:0}.toolbar button{padding:0 6px}.file-search span{display:none}.separator{margin:0 3px}}
 /* Ctrl/Cmd held over a resolvable symbol: link look, like IntelliJ. */
 .cm-editor .cm-ctrl-link,.cm-editor .cm-ctrl-link *{color:var(--ui-accent)!important;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+/* Loading bar along the top edge of the footer while the file is identified, the language server starts or analyzes, or a navigation runs. */
+.status{position:relative}.status.loading::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:linear-gradient(90deg,transparent 0%,var(--ui-accent) 50%,transparent 100%);background-size:40% 100%;background-repeat:no-repeat;animation:orcaj-loading 1.1s ease-in-out infinite}.status.loading .status-dot{background:var(--ui-accent)}
+@keyframes orcaj-loading{0%{background-position:-40% 0}100%{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){.status.loading::before{animation:none;background:var(--ui-accent);opacity:.6}}

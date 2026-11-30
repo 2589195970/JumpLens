@@ -1,103 +1,103 @@
 # OrcaJ
 
-> **OrcaJ es un fork auditado de [JumpLens](https://github.com/2589195970/JumpLens)** de 2589195970 (licencia MIT, que se conserva en `LICENSE`). Todo el crédito del plugin original es de su autor. Este fork se compila siempre desde el código fuente (`dist/` no se versiona) y se mantiene con cambios propios: ver `AUDITORIA.md` para la revisión de seguridad.
+> **OrcaJ is an audited fork of [JumpLens](https://github.com/2589195970/JumpLens)** by 2589195970 (MIT license, preserved in `LICENSE`). All credit for the original plugin belongs to its author. This fork is always built from source (`dist/` is not versioned) and is maintained with its own changes: see `AUDIT.md` for the security review.
 >
-> El resto de este README es el del proyecto original (en chino) y está pendiente de traducir; las instrucciones de instalación apuntan al repositorio original, no a este fork. El identificador del plugin es `orcaj`.
+> The rest of this README is the original project's, translated to English. Note that the installation instructions below point to the original upstream repository (`2589195970/JumpLens`), not to this fork. The plugin identifier of this fork is `orcaj`.
 
 ---
 
-# JumpLens · 代码导航 (README original)
+# JumpLens · Code Navigation (original README)
 
-**从调用到定义，让代码关系一跳可达。**
+**From call to definition, making code relationships one jump away.**
 
 Semantic navigation, source previews, and theme-aware highlighting for Java, Vue, JavaScript and TypeScript in Orca.
 
-在 Orca 的 Java、Vue、JavaScript 和 TypeScript 文件页中编辑代码并使用语义导航。编辑器提供语法配色、行号、折叠、括号补全、Tab 缩进、搜索、替换、撤销和重做。Java 使用 Eclipse JDT LS，Vue 与 JS/TS 使用独立的 Vue / TypeScript 语言服务。
+Edit code and use semantic navigation in Java, Vue, JavaScript and TypeScript file tabs in Orca. The editor provides syntax coloring, line numbers, folding, bracket completion, Tab indentation, search, replace, undo and redo. Java uses Eclipse JDT LS; Vue and JS/TS use a separate Vue / TypeScript language service.
 
-## Git 提交阅读
+## Git Commit Reading
 
-在标签栏的「＋」菜单选择「JumpLens 提交阅读」。选择当前工作区中的 Git 仓库，输入 commit 哈希或引用，点击「查看提交」。文件列表只包含这次提交相对于第一父提交的修改；左侧是父提交，右侧是本次提交。根提交左侧为空，新增、删除和重命名保留各自的左右路径。
+In the tab bar's "+" menu, choose "OrcaJ Commit Reader". Select a Git repository in the current workspace, enter a commit hash or reference, and click "View commit". The file list contains only the changes of this commit relative to its first parent; the left side is the parent commit and the right side is this commit. For a root commit the left side is empty; additions, deletions and renames keep their respective left and right paths.
 
-阅读页两侧源码只读，支持上一处／下一处变更和折叠未修改区域。Java 类、方法、字段、参数、局部变量、常量与注解分色；语言服务就绪后叠加语义着色。Cmd/Ctrl+B、F12 或 Cmd/Ctrl+点击预览同版本定义，Esc 关闭。多个定义通过预览顶部的候选选择器切换。
+Both sides of the reader are read-only and support previous/next change and collapsing unchanged regions. Java classes, methods, fields, parameters, local variables, constants and annotations get distinct colors; semantic coloring is layered on once the language service is ready. Cmd/Ctrl+B, F12 or Cmd/Ctrl+click previews the definition from the same version, and Esc closes it. When there are several definitions, switch between them with the candidate selector at the top of the preview.
 
-历史版本按仓库和完整 commit 准备独立源码缓存，位于 `~/.cache/orca-java-navigation/revisions`。缓存包含 Java／前端源码及工程配置，忽略符号链接与构建产物，每个版本最多 20,000 个文件、64 MiB。历史分析和预览读取对应提交，工作区源码保持独立。JDK 与语言服务依赖源码通过只读预览提供。
+Historical versions get a separate source cache per repository and full commit, located at `~/.cache/orca-java-navigation/revisions`. The cache contains Java/frontend sources and project configuration, ignores symlinks and build artifacts, and holds at most 20,000 files and 64 MiB per version. Historical analysis and previews read the corresponding commit, while the workspace sources remain independent. JDK and language-service dependency sources are provided through read-only previews.
 
-`.jumplens-review` 文件保存工作区地址、仓库、完整 commit 和当前文件，重新打开后恢复同一版本。它保存阅读位置，源码内容由 Git 对象提供。二进制文件和超过阅读大小限制的文件显示提示。
+A `.jumplens-review` file stores the workspace address, repository, full commit and current file, so reopening it restores the same version. It stores the reading position; the source content is provided by Git objects. Binary files and files exceeding the reading size limit show a notice.
 
-## 代码配色
+## Code Colors
 
-源码页与提交阅读页右上角可选择 **One Dark** 或 **IDEA Dark**；主编辑器、候选预览与依赖预览共享同一调色板。静态成员使用斜体，过期符号使用删除线。语义分析在后台进行，编辑后丢弃过期结果，语法颜色持续可用。
+At the top right of the source page and the commit reader you can choose **One Dark** or **IDEA Dark**; the main editor, candidate previews and dependency previews share the same palette. Static members are italic and deprecated symbols are struck through. Semantic analysis runs in the background and stale results are discarded after edits, so syntax colors remain available at all times.
 
-原生 Git 差异在「设置 → 外观 → 深色编辑器主题」选择 **JumpLens One Dark** 或 **JumpLens IDEA Dark**。插件的 Java TextMate 语法为原生源码与差异视图区分类、方法、注解等类别；完整 JDT 语义着色和同版本定义预览由 JumpLens 编辑器与提交阅读页提供。
+For native Git diffs, choose **JumpLens One Dark** or **JumpLens IDEA Dark** under "Settings → Appearance → Dark editor theme". The plugin's Java TextMate grammar distinguishes classes, methods, annotations and other categories in native source and diff views; full JDT semantic coloring and same-version definition previews are provided by the JumpLens editor and the commit reader.
 
-## 使用
+## Usage
 
-打开工作区中的 `.java`、`.vue`、`.ts`、`.tsx`、`.js` 或 `.jsx` 文件，选择文件页的「JumpLens」视图。模块扩展名 `.mjs`、`.cjs`、`.mts`、`.cts` 同样支持。
+Open a `.java`, `.vue`, `.ts`, `.tsx`, `.js` or `.jsx` file in the workspace and choose the "JumpLens" view on the file tab. The module extensions `.mjs`, `.cjs`, `.mts` and `.cts` are supported as well.
 
-工具栏提供返回、前进、定义、实现、引用和文件搜索。「更多操作」包含类型跳转、定义预览和重新连接语言服务。候选窗口使用 ShiftLens 的紧凑搜索栏、通栏选中态与左右分区布局。
+The toolbar provides back, forward, definition, implementation, references and file search. "More actions" contains go to type, definition preview and reconnect language service. The candidate window uses ShiftLens's compact search bar, full-width selection state and left/right split layout.
 
-| 操作 | 快捷键 |
+| Action | Shortcut |
 | --- | --- |
-| 跳转定义 | Cmd/Ctrl + 点击，Cmd/Ctrl+B，F12 |
-| 跳转实现 | Cmd/Ctrl+Alt+B |
-| 查找引用 | Shift+F12 |
-| 类型跳转 | Cmd/Ctrl+Shift+B |
-| 快速定义 | Alt+Space |
-| 查找源码文件 | Cmd+Shift+O，Windows/Linux Ctrl+Shift+N |
-| 返回 / 前进 | macOS Cmd+[ / Cmd+]，Windows/Linux Ctrl+Alt+左箭头 / 右箭头 |
+| Go to definition | Cmd/Ctrl + click, Cmd/Ctrl+B, F12 |
+| Go to implementation | Cmd/Ctrl+Alt+B |
+| Find references | Shift+F12 |
+| Go to type | Cmd/Ctrl+Shift+B |
+| Quick definition | Alt+Space |
+| Find source file | Cmd+Shift+O, Windows/Linux Ctrl+Shift+N |
+| Back / Forward | macOS Cmd+[ / Cmd+], Windows/Linux Ctrl+Alt+Left arrow / Right arrow |
 
-多个实现或引用显示在候选选择窗口。候选展示符号、包名、工程路径、签名与行号；输入名称或路径筛选，上下键选择，Enter 打开，Esc 返回代码。右侧显示带语法高亮的只读源码预览。预览按目标扩展名选择 Java、Vue、JS/TS、JSON、HTML、CSS、SCSS 或 Sass 高亮。JDK 和依赖库源码以只读浮层展示，Esc 关闭。编辑内容通过 Orca 的文档会话同步，使用 Orca 原有保存流程；外部文件修改发生冲突时使用宿主的冲突处理。
+Multiple implementations or references are shown in the candidate selection window. Candidates show the symbol, package name, project path, signature and line number; type a name or path to filter, use the up/down keys to select, Enter to open, and Esc to return to the code. On the right is a read-only source preview with syntax highlighting. The preview selects Java, Vue, JS/TS, JSON, HTML, CSS, SCSS or Sass highlighting by the target's extension. JDK and dependency library sources are shown in a read-only overlay that Esc closes. Edits are synchronized through Orca's document session and use Orca's existing save flow; when an external file modification causes a conflict, the host's conflict handling is used.
 
-工程识别在后台完成。前后端分离项目可以打开前后端共同所在的工作区；各语言按工程根目录分别分析。Orca 的插件编辑器接口提供文件内容，插件在当前本机工作区内匹配原文件；相同内容或类型存在多个候选时，由用户选择路径。
+Project detection happens in the background. For projects split into frontend and backend, you can open the workspace that contains both; each language is analyzed separately by project root. Orca's plugin editor API provides the file content, and the plugin matches the original file within the current local workspace; when identical content or types have multiple candidates, the user chooses the path.
 
-按名称查找源码文件时，同名文件按完整工程路径分别展示。代码符号的声明跳转由对应语言服务解析。具体交互、功能范围和验收场景见 [代码导航交互规范](docs/idea-navigation.md)。
+When searching for source files by name, files with the same name are listed separately by their full project path. Declaration jumps for code symbols are resolved by the corresponding language service. For the detailed interactions, feature scope and acceptance scenarios, see the [Code Navigation Interaction Specification](docs/idea-navigation.md).
 
-## 多语言与主题
+## Languages and Themes
 
-| 语言 | 解析与导航 |
+| Language | Parsing and navigation |
 | --- | --- |
-| Java | 定义、类型、实现、引用、重载及依赖源码 |
-| Vue | 脚本导入、模板表达式、组件及与 JS/TS 的跨文件引用 |
-| JavaScript / TypeScript / JSX / TSX | 定义、类型、实现和引用，读取 tsconfig/jsconfig 的路径别名 |
-| Vue 2 Options API | 当前组件模板到 methods、props、data、computed 的定位与模板引用；局部绑定和对象属性按作用域区分 |
+| Java | Definitions, types, implementations, references, overloads and dependency sources |
+| Vue | Script imports, template expressions, components and cross-file references with JS/TS |
+| JavaScript / TypeScript / JSX / TSX | Definitions, types, implementations and references, reading path aliases from tsconfig/jsconfig |
+| Vue 2 Options API | Locating and referencing methods, props, data and computed from the current component's template; local bindings and object properties are distinguished by scope |
 
-Vue 模板中的指令、带连字符的绑定属性、事件修饰符、动态参数和插槽作用域按语法着色。`<style lang="scss">`、`<style lang="sass">` 及普通 CSS 样式块使用各自解析器，区分选择器、属性、变量、值、单位和注释。
+Directives, hyphenated bound attributes, event modifiers, dynamic arguments and slot scopes in Vue templates are colored by syntax. `<style lang="scss">`, `<style lang="sass">` and plain CSS style blocks use their own parsers, distinguishing selectors, properties, variables, values, units and comments.
 
-Vue/TS 语言服务随插件提供，读取工程现有的 `tsconfig.json` / `jsconfig.json` 和 Vue 类型依赖。组件与框架类型解析需要工程已安装相应依赖。Vue 2 模板局部作用域由语言服务解析；组件内的补充解析会避开循环、插槽和箭头函数的局部绑定。
+The Vue/TS language service ships with the plugin and reads the project's existing `tsconfig.json` / `jsconfig.json` and Vue type dependencies. Resolving component and framework types requires the corresponding dependencies to be installed in the project. Vue 2 template local scopes are resolved by the language service; the supplementary resolution inside components avoids the local bindings of loops, slots and arrow functions.
 
-界面边框、工具栏与次要文字使用 Orca 注入的主题变量，代码区域使用所选 One Dark／IDEA Dark 调色板。符号类别及颜色集中在 `src/semantic.ts` 和 `src/palette.ts`，构建时生成原生主题与 CodeMirror 样式，主编辑器、候选预览和提交阅读使用同一套分类。主题切换保留文档、光标与查询状态。
+UI borders, toolbars and secondary text use the theme variables injected by Orca, while the code area uses the selected One Dark / IDEA Dark palette. Symbol categories and colors are centralized in `src/semantic.ts` and `src/palette.ts`; the native theme and CodeMirror styles are generated at build time, and the main editor, candidate previews and commit reader use the same classification. Switching themes preserves the document, cursor and query state.
 
-## 环境与设置
+## Environment and Settings
 
-首次分析会从 Eclipse 官方下载 JDT LS 1.63.0，从 Eclipse Adoptium 下载独立 Java 25 运行环境，并准备 Lombok 1.18.42。下载包含 SHA-256 校验，文件缓存在 `~/.cache/orca-java-navigation`。JDT LS 的工程元数据与索引也存放在缓存中。
+On first analysis, JDT LS 1.63.0 is downloaded from the official Eclipse site, a standalone Java 25 runtime from Eclipse Adoptium, and Lombok 1.18.42 is prepared. Downloads include SHA-256 verification, and files are cached in `~/.cache/orca-java-navigation`. JDT LS's project metadata and indexes are also stored in the cache.
 
-插件设置可指定语言服务 JDK、项目 JDK、JDT LS 安装目录。语言服务需要 Java 25，业务工程可以使用 Java 8。macOS 自动识别已安装的 Java 8 作为默认项目 JDK。修改设置后点击「重新连接」。
+Plugin settings let you specify the language-service JDK, the project JDK and the JDT LS installation directory. The language service requires Java 25, while business projects can use Java 8. On macOS, an installed Java 8 is detected automatically as the default project JDK. After changing settings, click "Reconnect".
 
-当前版本支持本机工作区。Java 编译期定义、实现和引用使用 JDT LS；Spring Bean 配置导航及 Mapper/XML 双向跳转属于独立功能范围。
+The current version supports local workspaces. Java compile-time definitions, implementations and references use JDT LS; Spring Bean configuration navigation and Mapper/XML bidirectional jumps belong to a separate feature scope.
 
-## 安装
+## Installation
 
-需要 Orca 1.4.248 或更高版本，插件系统已启用。
+Requires Orca 1.4.248 or later with the plugin system enabled.
 
-从 Orca 的插件设置添加仓库 `2589195970/JumpLens`，或执行：
+(These instructions install the original upstream plugin, not this fork.) From Orca's plugin settings, add the repository `2589195970/JumpLens`, or run:
 
 ```sh
 orca plugin install 2589195970/JumpLens --json
 ```
 
-插件标识为 `2589195970.jumplens`。仓库包含运行文件，可直接安装。
+The plugin identifier is `2589195970.jumplens`. The repository contains the runtime files and can be installed directly.
 
-安装命令返回该版本的授权信息和指纹。核对后使用返回的 `--approve` 命令安装：
+The install command returns the authorization information and fingerprint for that version. After checking them, install with the returned `--approve` command:
 
 ```sh
 orca plugin install 2589195970/JumpLens --json --approve <fingerprint>
 ```
 
-插件以独立 Node worker 运行，用当前用户权限读取工程文件、启动 Java 子进程、下载官方运行组件，并调用 Orca CLI 打开文件。声明的宿主权限为读取工作区、打开工作区文件、读写插件自身设置。
+The plugin runs as a standalone Node worker; with the current user's permissions it reads project files, starts Java child processes, downloads official runtime components, and calls the Orca CLI to open files. The declared host permissions are reading the workspace, opening workspace files, and reading/writing the plugin's own settings.
 
-## 开发与验证
+## Development and Verification
 
-需要 Node.js 22 或更高版本，以及可运行的 Orca CLI。
+Requires Node.js 22 or later and a working Orca CLI.
 
 ```sh
 git clone https://github.com/2589195970/JumpLens.git
@@ -113,11 +113,11 @@ npm run test:integration:web
 npm run check
 ```
 
-真实 JDT LS 集成测试覆盖跨文件定义、重载方法、中文与 emoji 坐标、未保存修改、多实现、引用及 JDK 虚拟源码。`editor/sync.test.ts` 使用 Orca 自带测试工具验证保存、冲突与只读文档行为。
+The real JDT LS integration tests cover cross-file definitions, overloaded methods, Chinese and emoji coordinates, unsaved changes, multiple implementations, references and JDK virtual sources. `editor/sync.test.ts` uses Orca's bundled test utilities to verify saving, conflict and read-only document behavior.
 
-`src/project.ts` 负责工作区与文件身份；`src/language-server.ts` 连接 JDT LS；`src/web-language-server.ts` 连接 Vue/TS 服务；`src/worker.ts` 连接宿主与编辑器；`editor/main.ts` 实现编辑与导航界面。发布包包含清单、说明、编辑器及各语言服务的运行文件。Vue 服务固定为 2.2.12 的独立 TypeScript 模式，TypeScript 固定为 5.9.3；依赖由锁文件管理。
+`src/project.ts` handles workspace and file identity; `src/language-server.ts` connects to JDT LS; `src/web-language-server.ts` connects to the Vue/TS service; `src/worker.ts` connects the host and the editor; `editor/main.ts` implements the editing and navigation UI. The release package contains the manifest, documentation, editor and the runtime files of each language service. The Vue service is pinned to 2.2.12 in standalone TypeScript mode and TypeScript is pinned to 5.9.3; dependencies are managed by the lock file.
 
-## 本地打包
+## Local Packaging
 
 ```sh
 npm run package
@@ -125,8 +125,8 @@ orca plugin inspect ./releases/jumplens-0.4.0 --json
 orca plugin install ./releases/jumplens-0.4.0 --json
 ```
 
-## 许可证
+## License
 
-项目使用 [MIT License](LICENSE)。运行文件中的第三方组件保留各自许可证；Vue 语法来源说明见 [VUE-SYNTAX-LICENSE.txt](editor/VUE-SYNTAX-LICENSE.txt)。
+The project uses the [MIT License](LICENSE). Third-party components in the runtime files keep their own licenses; for the source of the Vue grammar, see [VUE-SYNTAX-LICENSE.txt](editor/VUE-SYNTAX-LICENSE.txt).
 
-Java TextMate 语法来自 Red Hat `vscode-java` 提交 `28e59628a8ea73b35cf96ad018d929f8a10eabe4` 的 `language-support/java/java.tmLanguage.json`，该文件标注源自 VS Code／Atom Java grammar，采用 MIT 许可证，原始声明和许可证保存在 `syntaxes/`。
+The Java TextMate grammar comes from `language-support/java/java.tmLanguage.json` at Red Hat `vscode-java` commit `28e59628a8ea73b35cf96ad018d929f8a10eabe4`; that file states it derives from the VS Code / Atom Java grammar, is licensed under MIT, and its original notice and license are kept in `syntaxes/`.

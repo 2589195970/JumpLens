@@ -37,7 +37,7 @@ export class TargetPicker {
   private count = node('span', 'java-picker-count');
   private progress = node('div', 'java-picker-progress');
   private previewHost = node('div', 'java-picker-code');
-  private previewPath = node('div', 'java-picker-preview-path', 'Elegí un candidato para ver su código');
+  private previewPath = node('div', 'java-picker-preview-path', 'Choose a candidate to preview its code');
   private previewView?: EditorView;
   private items: PickerItem[] = [];
   private selected = -1;
@@ -58,34 +58,34 @@ export class TargetPicker {
     heading.append(icon('search'), this.input, node('span', 'java-picker-mode', options.title), this.count);
     const close = node('button', 'java-picker-close');
     close.append(icon('close'));
-    close.title = 'Cerrar (Esc)';
-    close.setAttribute('aria-label', 'Cerrar selección de candidatos');
+    close.title = 'Close (Esc)';
+    close.setAttribute('aria-label', 'Close candidate picker');
     close.addEventListener('click', () => this.close());
     heading.append(close);
-    this.input.placeholder = options.load ? 'Buscar por nombre de archivo o ruta…' : 'Filtrar por nombre, paquete o ruta…';
+    this.input.placeholder = options.load ? 'Search by file name or path…' : 'Filter by name, package or path…';
     this.input.spellcheck = false;
     this.input.autocomplete = 'off';
-    this.input.setAttribute('aria-label', 'Filtrar candidatos de navegación');
+    this.input.setAttribute('aria-label', 'Filter navigation candidates');
     this.input.setAttribute('role', 'combobox');
     this.input.setAttribute('aria-autocomplete', 'list');
     this.input.setAttribute('aria-expanded', 'true');
     this.input.setAttribute('aria-controls', 'java-picker-candidates');
     this.list.id = 'java-picker-candidates';
     this.list.setAttribute('role', 'listbox');
-    this.list.setAttribute('aria-label', 'Candidatos de navegación');
+    this.list.setAttribute('aria-label', 'Navigation candidates');
     const body = node('div', 'java-picker-body');
     const preview = node('section', 'java-picker-preview');
-    preview.setAttribute('aria-label', 'Vista previa del código del candidato');
+    preview.setAttribute('aria-label', 'Candidate code preview');
     const previewHeader = node('div', 'java-picker-preview-header');
-    previewHeader.append(this.previewPath, node('span', 'readonly-label', 'Solo lectura'));
+    previewHeader.append(this.previewPath, node('span', 'readonly-label', 'Read-only'));
     preview.append(previewHeader, this.previewHost);
     body.append(this.list, preview);
     const footer = node('footer', 'java-picker-footer');
     const keys = node('div', 'java-picker-keys');
-    for (const [key, label] of [['↑↓', 'Elegir'], ['↵', 'Abrir'], ['esc', 'Cerrar']]) {
+    for (const [key, label] of [['↑↓', 'Select'], ['↵', 'Open'], ['esc', 'Close']]) {
       const hint = node('span', ''); hint.append(node('kbd', '', key), document.createTextNode(label)); keys.append(hint);
     }
-    footer.append(keys, node('span', 'java-picker-footer-hint', 'Escribí la ruta para distinguir archivos con el mismo nombre'));
+    footer.append(keys, node('span', 'java-picker-footer-hint', 'Type the path to tell apart files with the same name'));
     dialog.append(heading, this.progress, body, footer);
     this.overlay.append(dialog);
     for (const child of Array.from(document.body.children)) {
@@ -117,13 +117,13 @@ export class TargetPicker {
     this.queryRequest?.abort();
     const request = new AbortController();
     this.queryRequest = request;
-    this.count.textContent = 'Buscando…';
+    this.count.textContent = 'Searching…';
     this.progress.classList.add('busy');
     this.list.setAttribute('aria-busy', 'true');
     try {
       const result = await this.options.load!(this.input.value, request.signal);
       if (!request.signal.aborted && !this.closed) this.render(result.items, result.total);
-    } catch (error) { if (!request.signal.aborted && !this.closed) { this.count.textContent = 'La búsqueda falló'; this.options.onError(error); } }
+    } catch (error) { if (!request.signal.aborted && !this.closed) { this.count.textContent = 'Search failed'; this.options.onError(error); } }
     finally { if (this.queryRequest === request) { this.progress.classList.remove('busy'); this.list.setAttribute('aria-busy', 'false'); } }
   }
 
@@ -133,7 +133,7 @@ export class TargetPicker {
     this.list.replaceChildren();
     this.rowElements = [];
     this.count.textContent = items.length < total ? `${items.length} / ${total}` : `${total}`;
-    this.count.title = items.length < total ? 'Seguí escribiendo para acotar la lista' : `${total} candidatos`;
+    this.count.title = items.length < total ? 'Keep typing to narrow the list' : `${total} candidates`;
     let group: string | undefined;
     for (const [index, item] of items.entries()) {
       if (item.group && item.group !== group) { this.list.append(node('div', 'java-picker-group', item.group)); group = item.group; }
@@ -160,10 +160,10 @@ export class TargetPicker {
     if (!items.length) {
       this.selected = -1;
       this.input.removeAttribute('aria-activedescendant');
-      this.list.append(node('p', 'java-picker-empty', 'No hay candidatos que coincidan; cambiá el filtro'));
+      this.list.append(node('p', 'java-picker-empty', 'No matching candidates; change the filter'));
       this.previewRequest?.abort();
       this.previewView?.destroy(); this.previewView = undefined;
-      this.previewPath.textContent = 'No hay candidatos para previsualizar';
+      this.previewPath.textContent = 'No candidates to preview';
       return;
     }
     const preserved = items.findIndex((item) => item.id === previous);
@@ -187,7 +187,7 @@ export class TargetPicker {
     this.previewRequest?.abort();
     const request = new AbortController();
     this.previewRequest = request;
-    this.previewPath.textContent = 'Cargando vista previa del código…';
+    this.previewPath.textContent = 'Loading source preview…';
     try {
       const source = await item.preview(request.signal);
       if (request.signal.aborted || this.closed || this.items[this.selected]?.id !== item.id) return;
@@ -196,7 +196,7 @@ export class TargetPicker {
       const previewDoc = EditorState.create({ doc: source.text }).doc;
       const lineNumber = Math.max(1, Math.min(previewDoc.lines, source.range.start.line + 1));
       const targetLine = previewDoc.line(lineNumber);
-      const state = EditorState.create({ doc: previewDoc, extensions: [lineNumbers({ formatNumber: (line) => String(line + source.firstLine) }), codeEditor(languageForPath(source.path)), EditorView.decorations.of(Decoration.set([Decoration.line({ class: 'java-preview-target' }).range(targetLine.from)])), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Código del candidato, solo lectura' })] });
+      const state = EditorState.create({ doc: previewDoc, extensions: [lineNumbers({ formatNumber: (line) => String(line + source.firstLine) }), codeEditor(languageForPath(source.path)), EditorView.decorations.of(Decoration.set([Decoration.line({ class: 'java-preview-target' }).range(targetLine.from)])), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Candidate code, read-only' })] });
       if (this.previewView) this.previewView.setState(state);
       else this.previewView = new EditorView({ parent: this.previewHost, state });
       const point = source.range.start;
@@ -204,7 +204,7 @@ export class TargetPicker {
       const offset = line.from + Math.min(line.length, point.character);
       this.previewView.dispatch({ selection: { anchor: offset }, effects: EditorView.scrollIntoView(offset, { y: 'center' }) });
     } catch (error) {
-      if (!request.signal.aborted && !this.closed) this.previewPath.textContent = `No se puede previsualizar: ${error instanceof Error ? error.message : error}`;
+      if (!request.signal.aborted && !this.closed) this.previewPath.textContent = `Cannot preview: ${error instanceof Error ? error.message : error}`;
     }
   }
 

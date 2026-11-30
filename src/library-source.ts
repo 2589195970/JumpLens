@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { run } from './runtime';
 
@@ -35,13 +35,40 @@ export function librarySourcePath(workspaceRoot: string, uri: string): string {
   return path.join(base, jar, ...folders, name);
 }
 
-/** Writes the source once (and again only if it changed) and makes it read-only. */
-export async function writeLibrarySource(file: string, text: string): Promise<void> {
-  if (await readFile(file, 'utf8').then((current) => current === text, () => false)) return;
-  await mkdir(path.dirname(file), { recursive: true });
-  await chmod(file, 0o666).catch(() => {});
-  await writeFile(file, text);
-  await chmod(file, 0o444).catch(() => {});
+const within = (root: string, target: string): boolean => {
+  const relative = path.relative(root, target);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+
+/**
+ * Creates `directory` (inside `root`) one component at a time and refuses symlinks or junctions on the way: a repository
+ * that ships `.orcaj/sources` as a link must not be able to redirect the write somewhere else.
+ */
+async function ensurePlainDirectory(root: string, directory: string): Promise<void> {
+  if (!within(root, directory)) throw new Error('La carpeta de fuentes queda fuera del workspace');
+  let current = root;
+  for (const part of path.relative(root, directory).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    const info = await lstat(current).catch(() => undefined);
+    if (!info) await mkdir(current);
+    else if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`${current} no es una carpeta normal (¿enlace simbólico?); no se escribe ahí`);
+  }
+  if (!within(await realpath(root), await realpath(directory))) throw new Error('La carpeta de fuentes resuelve fuera del workspace');
+}
+
+/**
+ * Writes the source once (and again only if it changed) and makes it read-only. Whatever already sits at `file`
+ * that is not a plain file (a link, say) is removed, never followed, and the new file is created with `wx`.
+ */
+export async function writeLibrarySource(workspaceRoot: string, file: string, text: string): Promise<void> {
+  await ensurePlainDirectory(workspaceRoot, path.dirname(file));
+  const existing = await lstat(file).catch(() => undefined);
+  if (existing?.isFile() && await readFile(file, 'utf8').then((current) => current === text, () => false)) return;
+  if (existing) {
+    if (existing.isFile()) await chmod(file, 0o666).catch(() => {}); // only ever on a verified regular file
+    await rm(file, { force: true });
+  }
+  await writeFile(file, text, { flag: 'wx', mode: 0o444 });
 }
 
 const excluded = new Set<string>();
@@ -52,6 +79,7 @@ export async function excludeFromGit(workspaceRoot: string): Promise<void> {
   try {
     const { stdout } = await run('git', ['-C', workspaceRoot, '-c', 'core.fsmonitor=false', 'rev-parse', '--git-path', 'info/exclude'], { timeout: 10_000 });
     const file = path.resolve(workspaceRoot, stdout.trim());
+    if ((await lstat(file).catch(() => undefined))?.isSymbolicLink()) return; // never append through a link
     const current = await readFile(file, 'utf8').catch(() => '');
     if (current.split(/\r?\n/).some((line) => line.trim() === `${LIBRARY_FOLDER}/`)) return;
     await mkdir(path.dirname(file), { recursive: true });

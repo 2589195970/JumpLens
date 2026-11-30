@@ -293,7 +293,7 @@ export default function activate(host: OrcaWorkerApi): void {
       try {
         const origin = originOf(session, data.origin, data.originViewport);
         const copy = librarySourcePath(session.context.workspace.root, target.uri);
-        await writeLibrarySource(copy, text);
+        await writeLibrarySource(session.context.workspace.root, copy, text);
         await excludeFromGit(session.context.workspace.root);
         await openFile(session, { ...target, uri: pathToFileURL(copy).href });
         orca.log(`Fuente de biblioteca abierta: ${copy}:${target.range.start.line + 1}`);
